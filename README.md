@@ -8,15 +8,17 @@ ReSkate 5 runs [ReSkate](https://thunderstore.io/c/reskate/), the offline mod of
 
 This is not a recompilation. skate. is a closed Windows program, so it runs through a Windows layer inside the app.
 
-> **Version 0.1.0 does not start on a PS5 where ReSkate was never added through PC5.** It stops with "It isn't in PC5 any more". The app needs Windows folders and records that only PC5 makes, and this version does not make them itself. If that is your PS5, follow "First, if ReSkate was never in PC5" under Install. Version 0.2.0 needs no PC5 and no installer: you only copy your ReSkate folder. Its code is in `source/app`; it is released once a first start with a copied game has been run on a PS5.
+> **Use version 0.2.0 or later.** You only copy your ReSkate folder and start the app: no PC5, no installer. Version 0.1.0 needed the game added through PC5 first, and stopped with "It isn't in PC5 any more" without it.
 
-> Everything below was measured on **one PS5, firmware 14.42, ReSkate 20261215**, on 31 December 2026. Nobody else has run it yet. Read "Not tested" before you rely on it.
+> Everything below was measured on **one PS5, firmware 14.42, ReSkate 20261215**, on 31 December 2026 and 1 January 2027. Nobody else has run it yet. Read "Not tested" before you rely on it.
 
 ## What works
 
 | | Result | How it was measured |
 |---|---|---|
 | Starts as its own app | Yes, from the home screen tile | Started many times |
+| First start with only a copied game (0.2.0) | Built its own setup, loaded the city, about 58 to 60 FPS | Once, with a separate test app on the same PS5. Its biggest game files were read from a copy already on the console |
+| Message when the game is missing (0.2.0) | Shown on screen | Once |
 | Resolution | True 2560x1440, shown on a 4K TV | The app's own log of the picture size |
 | Speed, stock city, no mods | 59.9 FPS | 15 minutes of skating |
 | Speed, 12 mods | 59.87 to 59.92 FPS, 0 to 5 repeated pictures a minute | 20 minutes, skating |
@@ -30,10 +32,6 @@ This is not a recompilation. skate. is a closed Windows program, so it runs thro
 | Controller | Works | Played |
 | Saves | Kept across about ten restarts | |
 
-## What does not work
-
-- **Starting on a PS5 where ReSkate was never added through PC5.** The test console had the game in PC5 before this app existed, which hid the problem. It was found on 1 January 2027 by running the app's own start-up check on a computer against the files `install.py` leaves: it stops at "It isn't in PC5 any more".
-
 ## What is rough
 
 - **The largest custom maps can show missing parts.** The game is told how much video memory it has, and ReSkate gives a map's models only half of what is free. With 4 GB, a map with 1.8 GB of models got 0.8 GB, and parts of it did not appear, at a steady 60 FPS. The setting is now 5 GB; whether that cures it is **not tested yet**.
@@ -46,8 +44,10 @@ This is not a recompilation. skate. is a closed Windows program, so it runs thro
 
 ## Not tested
 
-- **The PC5 steps under Install, from start to finish on a new PS5.** They follow how the test console was set up and how PC5 names its games.
-- **`install.py` against a real PS5.** It has only had dry runs and offline checks. The test console got its files another way.
+- **A PS5 that never had PC5 or its data folder.** The test console had both, for other setups. 0.2.0 makes its own folders, but that exact case has not been run.
+- **A complete upload of the whole game followed by a first start.** See the table above for what was run.
+- **Closing the "game isn't on the console" message.** It should close the app; only built, not run on a PS5.
+- **`install.py` against a real PS5.** It is optional now. It has only had dry runs and offline checks.
 - **Online and network play.** Off by default and never tried.
 - **Any other console or firmware.**
 - **Long sessions.** The longest was about 30 minutes.
@@ -57,35 +57,25 @@ This is not a recompilation. skate. is a closed Windows program, so it runs thro
 
 ## What you need
 
-- [PC5](https://github.com/bornaradusin/PC5) 2.7.5 on the PS5, for version 0.1.0 (see Install).
-- A jailbroken PS5 with an FTP server running (most jailbreak setups start one on port 2121).
+- A jailbroken PS5, and a way to copy files to it: PS5Upload, or any FTP program.
 - A working ReSkate setup on a computer: the folder that holds `Skate.exe` and `ReSkate.dll`. ReSkate 20261215 is the version the memory savings were checked against; on another version they switch themselves off.
 - About 15 GB free on the PS5, and about as much again if you add many mods.
-- Python 3 on the computer.
 
 ## Install
 
-### First, if ReSkate was never in PC5
-
-Do this once, before running `install.py`:
-
-1. Install PC5 2.7.5 on the PS5.
-2. Name your game folder exactly `ReSkate` and add it in PC5 as a game, with `Skate.exe` as its program. PC5 names its records after the folder, and ReSkate 5 looks for `reskate`.
-3. If you already ran `install.py`, first rename `/data/prospero-win/prefixes/reskate` on the PS5 to something else. Otherwise PC5 calls the game `reskate-2` and ReSkate 5 does not find it.
-
-Keep the game in PC5 afterwards: uninstalling it there removes what ReSkate 5 needs.
-
-### Then
-
-1. Put the app on the PS5: download `PPSA99224.zip` from the [releases page](https://github.com/bloohunnits/reskate5-ps5/releases), unzip it, copy the `PPSA99224` folder to `/data/homebrew/` on the PS5 and register it with your homebrew launcher. The zip holds only open-source parts and this port's art; no game files.
-2. On the computer, send your game to the PS5:
+1. **Install the app.** Download `PPSA99224.zip` from the [releases page](https://github.com/bloohunnits/reskate5-ps5/releases), unzip it, copy the `PPSA99224` folder to `/data/homebrew/` on the PS5 and register it with your homebrew launcher.
+2. **Copy your game.** Copy everything inside your own ReSkate folder (the one with `Skate.exe` and `ReSkate.dll`, your `Mods` folder included) to:
 
    ```
-   python3 install.py --game "/path/to/your ReSkate folder" --ps5 PS5-ADDRESS
+   /data/prospero-win/prefixes/reskate/drive_c/Games/ReSkate
    ```
 
-   It sends your game folder and five small files of this port to `/data/prospero-win/prefixes/reskate/drive_c/Games/ReSkate`. Run it again at any time; it only sends what is missing. `--dry-run` lists the files and sends nothing.
-3. Start ReSkate 5 from the PS5 home screen. The first start takes a few minutes.
+   If you copy the whole folder in there by mistake, the app sorts it out.
+3. **Start ReSkate 5.** The first start takes a few minutes. If something is missing, the app says what and where it goes.
+
+Updating from 0.1.0: copy the new app folder over the old one. Your game, saves, mods and settings stay.
+
+`install.py` in the kit zip still works as another way to send the game (`python3 install.py --game "/path/to/ReSkate" --ps5 PS5-ADDRESS`), but you do not need it.
 
 ## Mods
 
@@ -107,13 +97,13 @@ Keep the game in PC5 afterwards: uninstalling it there removes what ReSkate 5 ne
 | `RESKATE_LOADER_SCREEN_SLOT` | Keeps the game on the full 1440p screen | 14 |
 | `RESKATE_LOADER_STATS` | Writes frame statistics to `logs/pace.txt` every N seconds | 60 |
 
-Screen size and the video memory told to the game are in `pc5/controls.txt` beside the Windows folders (`resolution = 1440p`, `video_memory = 5gb`). The installer writes both.
+Screen size and the video memory told to the game are in `pc5/controls.txt` beside the Windows folders (`resolution = 1440p`, `video_memory = 5gb`). The app adds both when they are missing.
 
 ## How it is built
 
-- **The app** is PC5 2.7.5 under its own title, without the parts this game does not use. It starts one game and shows no PC5 screens. Its sources are listed in `SOURCES.txt` inside the app.
+- **The app** is PC5 2.7.5 under its own title, without the parts this game does not use. It starts one game. A small start-up step (`source/app`) sets everything up, and only its messages use a PC5 screen. Its sources are listed in `SOURCES.txt` inside the app.
 - **The loader** (`source/loader`, about 800 lines of C) is a small DLL the game loads at start. It reads `reskate-loader.txt`, applies the memory savings, and paces the picture. Build it with `source/loader/build.sh` (needs mingw-w64).
-- **`install.py`** copies your game and writes three memory sizes into your own copy of two of the game's settings scripts. No game file is shipped.
+- **The start-up step** also writes three memory sizes into your own copy of two of the game's settings scripts. No game file is shipped.
 
 ## Credits and licences
 
