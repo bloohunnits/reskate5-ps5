@@ -47,8 +47,9 @@ static unsigned char *game_low, *game_high;
 
 static int let_go_slot(HANDLE t) { for (int i = 0; i < MAX_HELD; i++) if (let_go[i] == t) return i; return -1; }
 
+#include "surehook.h"
 static DWORD WINAPI pause_thread(HANDLE t) {
-    DWORD r = SuspendThread(t);
+    DWORD r = sh_pause(t);
     if (r == (DWORD)-1) return r;
     CONTEXT c; c.ContextFlags = CONTEXT_CONTROL;
     if (GetThreadContext(t, &c) && (unsigned char *)c.Rip >= game_low && (unsigned char *)c.Rip < game_high) {
@@ -152,9 +153,18 @@ static DWORD WINAPI read_stats(void *x) { (void)x; LARGE_INTEGER f; QueryPerform
 #include "qlog.h"
 #else
 #include "pace.h"
+#include "cover.h"
+#include "keepsets.h"
+#include "maproom.h"
+#include "latenotice.h"
 #endif
 #include "screens.h"
 #include "runagain.h"
+#include "links.h"
+#include "tryagain.h"
+#ifdef LOADPROF
+#include "loadprof.h"
+#endif
 
 static void stop(const char *why) {
     say("STOP: %s", why);
@@ -295,7 +305,8 @@ __attribute__((used)) void at_entry(void) {
         game_low = (unsigned char *)GetModuleHandleW(NULL); game_high = game_low + nt->OptionalHeader.SizeOfImage;
         int a = replace_import(mod, "SuspendThread", pause_thread), b = replace_import(mod, "ResumeThread", resume_thread),
             c = replace_import(mod, "GetThreadContext", thread_context);
-        say("safe pausing: %d %d %d", a, b, c);
+        sh_on = number_from(L"RESKATE_LOADER_SURE_HOOK") != 0;
+        say("safe pausing: %d %d %d, tried again: %d", a, b, c, sh_on ? replace_import(mod, "VirtualProtect", sh_protect) : 0);
         if (!a || !b || !c) stop("ReSkate.dll is not the expected version (thread imports).");
     }
     fast_reads = number_from(L"RESKATE_LOADER_FAST_READ") != 0;
@@ -309,9 +320,24 @@ __attribute__((used)) void at_entry(void) {
 #endif
     if (number_from(L"RESKATE_LOADER_RUN_AGAIN") != 0) say("refused code runs again: %d", AddVectoredExceptionHandler(1, run_again) != NULL);
     smaller_pools(mod); light_map_pool(mod);
+    /* The open ReSkate menu reads every mod's folder again each 1.5 s; here each so many seconds. A change made in the menu is still read at once. */
+    { static const struct spot scan[] = {{0xd525a9, {0x48, 0x05}, 2, 1500, 0}}; int q = number_from(L"RESKATE_LOADER_MENU_SCAN_S"); if (q < 0) q = 4;
+      if (q > 0 && q <= 60) say("menu reads the mods every %d s: %s", q, set_spots(mod, scan, 1, (unsigned)q * 1000) ? "set" : "NOT this ReSkate version, left alone"); }
+    { int links = number_from(L"RESKATE_LOADER_LINKS"); if (links != 0) say("mods linked, not copied: %d", lk_start(mod, links == 2)); }
+    if (number_from(L"RESKATE_LOADER_TRY_AGAIN") != 0) say("refused writes tried again: %d", ta_start(mod));
+#ifndef QLOG
+    if (number_from(L"RESKATE_LOADER_MAP_ROOM") != 0) say("more room for big maps: %d", mr_start(mod));
+    if (number_from(L"RESKATE_LOADER_LATE_NOTICE") != 0) say("\"not loading\" message after 180 s, not 30: %d", late_notice_set(mod));
+    ks_on = number_from(L"RESKATE_LOADER_KEEP_SETS") != 0;
+    { wchar_t logs[4200]; _snwprintf(logs, 4200, L"%ls\\logs", dir); p_first = number_from(L"RESKATE_LOADER_COVER_FIRST") != 0;
+      if (number_from(L"RESKATE_LOADER_COVER") != 0) say("start picture: %d", cv_start(mod, logs)); }
+#endif
     if (!init) stop("ReSkate.dll has no start function.");
     say("ReSkate.dll at %p, starting it", (void *)mod);
     if (!init()) stop(why && *why ? why : "ReSkate did not start.");
+#ifdef LOADPROF
+    { wchar_t lp[4300]; _snwprintf(lp, 4300, L"%ls\\logs", dir); lp_start(lp); }
+#endif
     say("ReSkate is ready, starting the game (threads held %ld, let go %ld)", n_paused, n_let_go);
 }
 
@@ -333,6 +359,9 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) {
     (void)reserved;
     if (reason != DLL_PROCESS_ATTACH) return TRUE;
     DisableThreadLibraryCalls(self);
+#ifndef QLOG
+    cv_self = self;
+#endif
     wchar_t exe[4096]; DWORD n = GetModuleFileNameW(NULL, exe, 4096);
     wchar_t *name = n && n < 4096 ? wcsrchr(exe, L'\\') : NULL;
     if (!name || _wcsicmp(name + 1, L"Skate.exe")) return TRUE;    /* any other program: do nothing */

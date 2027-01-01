@@ -2,8 +2,10 @@
 /* ReSkate 5's start-up step (pc5_reskate.h). In order, each start:
  *   1. the upload folder made, and a game folder uploaded one level off moved into it
  *   2. the game's Windows made from the app's template when it isn't there (the first start)
- *   3. the game looked for, and said on screen when it is missing or another version; the
+ *   3. the game looked for, and said on screen when it is missing, another version or not
+ *      copied all the way (each data file's size is looked at); the
  *      app's own ReSkate.dll put in place of an older one, which is kept as a backup
+ *      ReSkate's small content cache fetched when it is missing (pc5_reskate_cache.h)
  *   4. this port's loader put in place of any file of its name; its two settings files added
  *      when missing; the two memory settings in the game's own scripts set
  *   5. PC5's notes and settings for the game written when missing
@@ -11,6 +13,7 @@
 #include "pc5_reskate.h"
 #include "pc5_library.h"
 #include "pc5_i18n.h"
+#include "pc5_reskate_files.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -31,7 +34,7 @@
 #define GAME_STAMP 0x6aaf1f8bu
 #define GAME_SIZE 144567168
 
-enum { UPLOAD, WINDOWS_LIST, WINDOWS, GAME, PORT_FILES, NOTES, READY };
+enum { UPLOAD, WINDOWS_LIST, WINDOWS, GAME, CACHE, PORT_FILES, NOTES, READY };
 
 /* Memory sizes the port was tested with: replay MB; models, their headroom and textures KB. */
 enum { REPLAY_MB = 200, MESH_KB = 413344, MESH_HEAD_KB = 16384, TEXTURE_KB = 641040 };
@@ -64,6 +67,11 @@ static int stop(Pc5ReskatePrep *prep, const char *text)
 static int stop_errno(Pc5ReskatePrep *prep, const char *what)
 {
     char text[PC5_ERROR];
+    if (errno == EPERM || errno == EACCES || errno == EROFS) {
+        snprintf(text, sizeof(text), "ReSkate 5 isn't allowed to write %s. Restart the PS5, run your jailbreak again, then start "
+                                     "ReSkate 5. If it stays, set the folder /data/prospero-win to 0777 in your file program.", what);
+        return stop(prep, text);
+    }
     snprintf(text, sizeof(text), "ReSkate 5 couldn't write %s: %s.", what,
              errno == ENOSPC ? "the console's storage is full" : strerror(errno));
     return stop(prep, text);
@@ -134,17 +142,78 @@ static int find_inside(const char *dir, char *out, size_t size)
     return found == 1 ? 0 : -1;
 }
 
+static int switched_off(Pc5ReskatePrep *prep, const char *line)
+{
+    char path[PC5_PATH];
+    Pc5Buf text = { 0 };
+    int off = !pc5_join(path, sizeof(path), prep->prefix, SWITCHES) && !pc5_read_file(path, &text, 65536) &&
+              !pc5_buf_terminate(&text) && strstr((const char *)text.data, line);
+    pc5_buf_free(&text);
+    return off;
+}
+
+/* The first data file in folder that is missing or cut short, or NULL. A larger one is left
+ * alone, and so is another version of the game, which this list doesn't fit. */
+static const char *not_whole(const char *folder, int *count)
+{
+    const char *first = NULL;
+    *count = 0;
+    {
+        char game[PC5_PATH];
+        uint32_t stamp;
+        int64_t size;
+        if (pc5_join(game, sizeof(game), folder, "Skate.exe") || program(game, &stamp, &size) || stamp != GAME_STAMP) return NULL;
+    }
+    for (size_t i = 0; i < sizeof(game_files) / sizeof(game_files[0]); i++) {
+        char path[PC5_PATH];
+        struct stat st;
+        if (pc5_join(path, sizeof(path), folder, game_files[i].path)) continue;
+        if (!stat(path, &st) && S_ISREG(st.st_mode) && (long long)st.st_size >= game_files[i].size) continue;
+        if (!(*count)++) first = game_files[i].path;
+    }
+    return first;
+}
+
+static int stop_not_whole(Pc5ReskatePrep *prep, const char *first, int count)
+{
+    char text[PC5_ERROR];
+    const char *name = strrchr(first, '/');
+    snprintf(text, sizeof(text), "Your game didn't copy all the way: %d of its %d data files %s missing or cut short (%s). Copy your "
+             "ReSkate folder again, wait for the copy to finish, then start ReSkate 5 again.", count,
+             (int)(sizeof(game_files) / sizeof(game_files[0])), count == 1 ? "is" : "are", name ? name + 1 : first);
+    return stop(prep, text);
+}
+
 /* The upload folder made; a game uploaded as Games/ReSkate/<its folder> or Games/<its folder>
- * moved to Games/ReSkate. What was in Games/ReSkate is kept beside it under another name. */
+ * (or beside Games, one or two levels up) moved to Games/ReSkate, once it is whole: a copy
+ * still running would go on in the old place. What was in Games/ReSkate is kept beside it
+ * under another name. */
 static int upload_folder(Pc5ReskatePrep *prep)
 {
-    char games[PC5_PATH], found[PC5_PATH], moving[PC5_PATH], aside[PC5_PATH];
-    int exists = 0;
+    char games[PC5_PATH], drive[PC5_PATH], found[PC5_PATH], moving[PC5_PATH], aside[PC5_PATH];
+    const char *missing;
+    int exists = 0, count;
 
-    if (pc5_mkdirs(prep->game)) return stop_errno(prep, "its game folder");
+    if (pc5_mkdirs(prep->game)) {
+        /* The reason from the first part that can't be made: pc5_mkdirs doesn't keep it. */
+        char part[PC5_PATH];
+        struct stat st;
+        pc5_copy(part, sizeof(part), prep->game);
+        for (char *at = part + 1; ; at++) {
+            char was = *at;
+            if (was && was != '/') continue;
+            *at = 0;
+            if (stat(part, &st) && mkdir(part, 0777) && errno != EEXIST) return stop_errno(prep, "its game folder");
+            if (!was) break;
+            *at = was;
+        }
+    }
     if (holds_game(prep->game)) return 0;
     if (pc5_format(games, sizeof(games), "%s/drive_c/Games", prep->prefix)) return 0;
-    if (find_inside(prep->game, found, sizeof(found)) && find_inside(games, found, sizeof(found))) return 0;
+    if (pc5_format(drive, sizeof(drive), "%s/drive_c", prep->prefix)) return 0;
+    if (find_inside(prep->game, found, sizeof(found)) && find_inside(games, found, sizeof(found)) &&
+        find_inside(drive, found, sizeof(found)) && find_inside(prep->prefix, found, sizeof(found))) return 0;
+    if (!switched_off(prep, "check_game_files = off") && (missing = not_whole(found, &count))) return stop_not_whole(prep, missing, count);
     if (pc5_format(moving, sizeof(moving), "%s/.reskate-moving", games) || pc5_exists(moving) || rename(found, moving)) return 0;
     if (rmdir(prep->game)) {
         for (int i = 1; i < 100; i++) {
@@ -184,16 +253,6 @@ static int windows_list(Pc5ReskatePrep *prep)
     for (size_t i = 0; i < prep->list.len; i++)
         if (prep->list.data[i] == '\n' || prep->list.data[i] == '\r') prep->list.data[i] = 0;
     return 0;
-}
-
-static int switched_off(Pc5ReskatePrep *prep, const char *line)
-{
-    char path[PC5_PATH];
-    Pc5Buf text = { 0 };
-    int off = !pc5_join(path, sizeof(path), prep->prefix, SWITCHES) && !pc5_read_file(path, &text, 65536) &&
-              !pc5_buf_terminate(&text) && strstr((const char *)text.data, line);
-    pc5_buf_free(&text);
-    return off;
 }
 
 static int copy_over(const char *from, const char *to)
@@ -267,22 +326,32 @@ static int place(Pc5ReskatePrep *prep, const char *name, const char *to, int alw
 }
 
 /* The app's ReSkate.dll put in place of a missing, cut short or older one. A newer one is the
- * player's choice and stays. The old file is copied aside first, and the new one only takes
+ * player's choice and stays, but not on the very first start: there it only came along with the
+ * folder from the computer, and this port's memory settings fit the app's own version. The old file is copied aside first, and the new one only takes
  * its name when it is whole, so a start cut off here leaves a game that still starts. */
 static int update_mod(Pc5ReskatePrep *prep)
 {
     char from[PC5_PATH], to[PC5_PATH], backup[PC5_PATH];
     uint32_t ours, theirs;
     int64_t our_size, their_size;
-    int there;
+    int there, first;
 
     if (pc5_format(from, sizeof(from), "%s/pc5/reskate/" MOD, prep->app) || pc5_join(to, sizeof(to), prep->game, MOD) ||
         pc5_join(backup, sizeof(backup), prep->prefix, BACKUP))
         return stop(prep, "ReSkate 5's folder path is too long.");
     if (program(from, &ours, &our_size)) return stop(prep, "A file is missing from the ReSkate 5 app. Install the app again.");
     there = !program(to, &theirs, &their_size);
-    if (there && (theirs > ours || (theirs == ours && their_size == our_size))) return 0;
-    if (there && theirs < ours) {
+    if (pc5_join(backup, sizeof(backup), prep->prefix, SWITCHES)) return stop(prep, "ReSkate 5's folder path is too long.");
+    first = !pc5_exists(backup);
+    if (pc5_join(backup, sizeof(backup), prep->prefix, BACKUP)) return stop(prep, "ReSkate 5's folder path is too long.");
+    if (first && there && theirs > ours) {
+        uint32_t stamp;
+        int64_t size;
+        char game[PC5_PATH];
+        first = !pc5_join(game, sizeof(game), prep->game, "Skate.exe") && !program(game, &stamp, &size) && stamp == GAME_STAMP;
+    }
+    if (there && ((theirs > ours && !first) || (theirs == ours && their_size == our_size))) return 0;
+    if (there && theirs != ours) {
         if (switched_off(prep, "reskate_update = off")) return 0;
         backup[strlen(backup) - strlen(strrchr(backup, '/'))] = 0;
         if (pc5_mkdirs(backup) || pc5_join(backup, sizeof(backup), prep->prefix, BACKUP) || copy_over(to, backup))
@@ -403,6 +472,22 @@ static int has_key(const char *text, const char *key)
     return 0;
 }
 
+int pc5_reskate_cover(const char *root)
+{
+    char path[PC5_PATH];
+    Pc5Buf text = { 0 };
+    int on = 1;
+    if (pc5_format(path, sizeof(path), "%s/prefixes/" PC5_RESKATE_ID "/drive_c/Games/" FOLDER "/reskate-loader.txt", root)) return 1;
+    if (!pc5_read_file(path, &text, 1 << 20) && !pc5_buf_terminate(&text))
+        for (const char *line = (const char *)text.data; line; line = strchr(line, '\n')) {
+            line += *line == '\n';
+            line += strspn(line, " \t");
+            if (!strncmp(line, "RESKATE_LOADER_COVER=", 21)) on = line[21] != '0';
+        }
+    pc5_buf_free(&text);
+    return on;
+}
+
 /* The app's settings for the game: the tested file when there is none. One that is there is
  * the player's: the two this port needs are added once, when it doesn't name them. */
 static int settings(Pc5ReskatePrep *prep, int first)
@@ -429,6 +514,8 @@ out:
     return status;
 }
 
+#include "pc5_reskate_cache.h"
+
 static int port_files(Pc5ReskatePrep *prep)
 {
     char path[PC5_PATH];
@@ -447,6 +534,9 @@ static int port_files(Pc5ReskatePrep *prep)
         return status ? status : stop(prep, "ReSkate 5's folder path is too long.");
     if (pc5_join(path, sizeof(path), prep->game, "launch.txt") || (status = place(prep, "launch.txt", path, 0)))
         return status ? status : stop(prep, "ReSkate 5's folder path is too long.");
+    /* Skate.exe looks for this file: without it the city draws and stays on "Loading...". It comes with the game. */
+    if (pc5_join(path, sizeof(path), prep->game, "steam.txt")) return stop(prep, "ReSkate 5's folder path is too long.");
+    if (!pc5_exists(path) && pc5_write_file(path, "steam.txt\r\n", 11)) return stop_errno(prep, "steam.txt");
     return memory ? memory_settings(prep) : 0;
 }
 
@@ -481,7 +571,8 @@ int pc5_reskate_step(Pc5ReskatePrep *prep, int budget_ms)
 {
     uint64_t until = pc5_now_ms() + (uint64_t)(budget_ms > 0 ? budget_ms : 1);
     char path[PC5_PATH];
-    int step;
+    const char *missing;
+    int step, count;
 
     if (prep->error[0]) return -1;
     while (prep->stage != READY) {
@@ -516,7 +607,14 @@ int pc5_reskate_step(Pc5ReskatePrep *prep, int budget_ms)
             if (pc5_join(path, sizeof(path), prep->game, "Data") || !pc5_is_dir(path))
                 return stop(prep, "Your ReSkate folder isn't all there: its Data folder is missing. Copy it again, wait for "
                                   "the copy to finish, then start ReSkate 5 again.");
-            if (right_game(prep) || update_mod(prep)) return -1;
+            if (right_game(prep)) return -1;
+            if (!switched_off(prep, "check_game_files = off") && (missing = not_whole(prep->game, &count)))
+                return stop_not_whole(prep, missing, count);
+            if (update_mod(prep)) return -1;
+            prep->stage = CACHE;
+            break;
+        case CACHE:
+            if (!switched_off(prep, "fetch_game_cache = off") && content_cache(prep)) return -1;
             prep->stage = PORT_FILES;
             break;
         case PORT_FILES:

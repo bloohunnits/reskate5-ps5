@@ -1,0 +1,182 @@
+From 0000000000000000000000000000000000000276 Mon Sep 17 00:00:00 2001
+From: ReSkate 5 <pc5@localhost>
+Date: Fri, 1 Jan 2027 17:00:00 +0000
+Subject: [PATCH] ReSkate 5: the launch picture stays until the game draws
+
+The launch picture goes at the first flip, not as the display opens. A ReSkate 5 start
+holds it until the game has drawn (25 s at most), and the display its readying opened is
+kept for the game. RESKATE_LOADER_COVER=0 leaves the hold out.
+---
+diff --git a/native/pw_videoout_ps5.c b/native/pw_videoout_ps5.c
+index 7f16751..053cb12 100644
+--- a/native/pw_videoout_ps5.c
++++ b/native/pw_videoout_ps5.c
+@@ -29,6 +29,7 @@
+ #include "pw_videoout_layout.h"
+ #include "pw_videoout_wide.h"
+ #include <string.h>
++#include <time.h>
+ 
+ enum { WIDTH=PW_VIDEOOUT_PS5_WIDTH,WIDE=PW_VIDEOOUT_PS5_WIDE,HEIGHT=PW_VIDEOOUT_PS5_HEIGHT,FRAME_BYTES=PW_VIDEOOUT_PS5_FRAME_BYTES,
+        MEMORY_BYTES=0x3000000 };
+@@ -56,6 +57,24 @@ extern int sceVideoOutConfigureOutput(int32_t,uint32_t,const void *,const void *
+ #define PW_VIDEOOUT_PS5_MODE_HIGH_FRAME_RATE 15u
+ extern int sceSystemServiceHideSplashScreen(void);
+ 
++static uint64_t splash_until;
++static int splash_gone;
++
++void pw_videoout_ps5_splash_hold(uint64_t until_ns) { splash_until=until_ns; }
++void pw_videoout_ps5_splash_hide(void)
++{
++    if(splash_gone)return;
++    splash_gone=1;(void)sceSystemServiceHideSplashScreen();
++}
++static void splash_flipped(void)
++{
++    struct timespec now;
++    if(splash_gone)return;
++    if(splash_until && !clock_gettime(CLOCK_MONOTONIC,&now) &&
++       (uint64_t)now.tv_sec*1000000000u+(uint64_t)now.tv_nsec<splash_until)return;
++    pw_videoout_ps5_splash_hide();
++}
++
+ /* Column and row parts of the tiled index, filled once at open, and the
+  * scaler's rows. */
+ static PwVideoOutTiles tiles;
+@@ -139,7 +158,7 @@ int pw_videoout_ps5_open(PwVideoOutPs5 *video)
+     draw_width=scanout_width(video);draw_squeezed=video->squeezed;
+     pw_videoout_tiles_init_width(&tiles,draw_width);
+     video->buffers_registered=1;video->opened=1;
+-    (void)sceSystemServiceHideSplashScreen();return PW_OK;
++    return PW_OK;   /* the launch picture goes at the first flip */
+ limit_failed:
+     (void)pw_videoout_ps5_close(video);return PW_ERR_LIMIT;
+ vm_failed:
+@@ -210,7 +229,7 @@ static int flip(PwVideoOutPs5 *video)
+     int status=pw_agc_ps5_copy_flip(&video->agc,video->handle,(int)index,draw_frame(video),
+                                     scanout,(uint32_t)video->frame_bytes,video->flips+1);
+     if(status!=PW_OK)return status;
+-    (void)sceVideoOutWaitVblank(video->handle);video->index=index;video->flips++;return PW_OK;
++    (void)sceVideoOutWaitVblank(video->handle);video->index=index;video->flips++;splash_flipped();return PW_OK;
+ }
+ int pw_videoout_ps5_present_scaled(PwVideoOutPs5 *video,const PwPresentFrame *frame,int mode,
+                                    uint32_t background)
+diff --git a/native/pw_videoout_ps5.h b/native/pw_videoout_ps5.h
+index 50f4539..e81b4a7 100644
+--- a/native/pw_videoout_ps5.h
++++ b/native/pw_videoout_ps5.h
+@@ -17,6 +17,12 @@ typedef struct PwVideoOutPs5 {
+     int unregister_rc,close_rc,munmap_rc,release_rc,agc_close_rc;
+ } PwVideoOutPs5;
+ int pw_videoout_ps5_open(PwVideoOutPs5 *);
++/* The system's launch picture (sce_sys/pic1.dds) covers the screen until told to go. It goes
++ * once a first picture is on screen under it, not as the display opens (black until then); a
++ * hold keeps it up until pw_videoout_ps5_splash_hide, or the first flip after that time
++ * (CLOCK_MONOTONIC, ns; 0 ends the hold). */
++void pw_videoout_ps5_splash_hold(uint64_t until_ns);
++void pw_videoout_ps5_splash_hide(void);
+ int pw_videoout_ps5_close(PwVideoOutPs5 *);
+ /* PC5: on a 21:9 output the picture is 2560x1080 (PW_VIDEOOUT_PS5_WIDE), as the output stretches
+  * a 16:9 one. VideoOut takes scanouts of a few sizes only, 2560x1080 only once told to
+diff --git a/native/wine64_main.c b/native/wine64_main.c
+index 2c6a65e..2c0e309 100644
+--- a/native/wine64_main.c
++++ b/native/wine64_main.c
+@@ -1351,10 +1351,18 @@ static const char *pc5_app_root(void)
+  * (close_title_to_home). When the game can't start, PC5's screens say why, as they do for a
+  * forwarder's game (launch.start), and closing that game closes the tile too. Called with
+  * the library open, before the session is named. */
++/* The display a tile's readying opened, for its game to go on with: closed and opened again,
++ * the screen was black in between. */
++static PwVideoOutPs5 pc5_tile_video;
++static int pc5_tile_video_open;
++/* Until when the launch picture stays over a tile's start, unless the game draws first. Past
++ * it PC5's loading screen shows, which moves and says why a start takes long. */
++enum { PC5_TILE_SPLASH_S = 25 };
++static uint64_t pc5_splash_until;
++
+ static void pc5_tile_mode(void)
+ {
+     static Pc5TilePrep prep;
+-    static PwVideoOutPs5 video;
+     static char profile_word[PW_WINE_LAUNCH_ID_MAX + 16], exit_word[] = "exit=1";
+     char game[PC5_ID], error[PC5_ERROR];
+     const char *app = pc5_app_root();
+@@ -1371,6 +1379,10 @@ static void pc5_tile_mode(void)
+         return;
+     }
+     PS5LOG_LOG("PC5 tile game=%s app=%s", game, app);
++    if (pc5_reskate_app(app, game) && pc5_reskate_cover(library_root)) {
++        pc5_splash_until = begun + (uint64_t)PC5_TILE_SPLASH_S * 1000000000u;
++        pw_videoout_ps5_splash_hold(pc5_splash_until);
++    }
+     pw_videoout_ps5_ask(pc5_hdmi_output);
+     pc5_tile_prepare_begin(&prep, library_root, app, game);
+     while (!(status = pc5_tile_prepare_step(&prep, 30))) {
+@@ -1392,7 +1404,7 @@ static void pc5_tile_mode(void)
+             if (pc5_fonts_load(&fonts, path)) PS5LOG_LOG("PC5 tile loading screen without its fonts: %s", path);
+             matrix = pc5_matrix_create(&fonts, prep.title, (uint32_t)(now / 1000000u) * 2654435761u);
+             pc5_fonts_free(&fonts);
+-            video_status = matrix ? pw_videoout_ps5_open(&video) : PW_ERR_STATE;
++            video_status = matrix ? pw_videoout_ps5_open(&pc5_tile_video) : PW_ERR_STATE;
+             if (!matrix || video_status != PW_OK) {
+                 PS5LOG_LOG("PC5 tile loading screen unavailable matrix=%d video=%s", matrix != NULL,
+                            pw_result_name(video_status));
+@@ -1404,11 +1416,11 @@ static void pc5_tile_mode(void)
+         if ((pixels = pc5_matrix_step(matrix))) {
+             const PwPresentFrame frame = { (const uint8_t *)pixels, PC5_MATRIX_WIDTH, PC5_MATRIX_HEIGHT,
+                                            PC5_MATRIX_WIDTH * 4, PW_PRESENT_BGRX8 };
+-            (void)pw_videoout_ps5_present_scaled(&video, &frame, PW_PRESENT_SCALE_FIT, 0);
++            (void)pw_videoout_ps5_present_scaled(&pc5_tile_video, &frame, PW_PRESENT_SCALE_FIT, 0);
+         }
+     }
+     pc5_matrix_destroy(matrix);
+-    if (video_status == PW_OK) pw_videoout_ps5_close(&video);   /* the game opens its own */
++    pc5_tile_video_open = video_status == PW_OK;   /* the game goes on with it */
+     pc5_tile_prepare_end(&prep);
+     if (status > 0) {
+         char *words[] = { profile_word, exit_word };
+@@ -1424,6 +1436,10 @@ static void pc5_tile_mode(void)
+         snprintf(error, sizeof(error), "%s", prep.error);
+     }
+     PS5LOG_LOG("PC5 tile game=%s can't start: %s", game, error);
++    if (pc5_tile_video_open) pw_videoout_ps5_close(&pc5_tile_video);   /* PC5's screens open their own */
++    pc5_tile_video_open = 0;
++    pc5_splash_until = 0;
++    pw_videoout_ps5_splash_hold(0);   /* the message shows at once */
+     memset(&launch, 0, sizeof(launch));
+     launch.mode = PW_WINE_LAUNCH_LAUNCHER;
+     snprintf(launch.start, sizeof(launch.start), "%s", game);
+@@ -1521,6 +1537,13 @@ static void pc5_early_loading(const PwGameProfile *game, const char *executable,
+     int shown;
+ 
+     pw_videoout_ps5_ask(pc5_hdmi_output);   /* before any display opens in a game's process */
++    if (pc5_tile_video_open) {
++        *video = pc5_tile_video;
++        *video_status = PW_OK;
++        pc5_tile_video_open = 0;
++        pc5_early_shown = 1;
++        return;
++    }
+     if (!pc5_language_arg[0] || !app) return;
+     if ((*video_status = pw_videoout_ps5_open(video)) != PW_OK) {
+         PS5LOG_LOG("PC5 early loading screen: no display (%s)", pw_result_name(*video_status));
+@@ -2786,6 +2809,14 @@ int main(int argc, char **argv)
+             (void)vulkan_frames_show(&vulkan_frames, &shown_sequence, scaling, &loading, now, started);
+         }
+ #ifdef PW_PC5
++        /* The launch picture over a tile's start goes once the game has drawn: over the switch
++         * of the display to Vulkan (0.6 s of black) too. */
++        if (pc5_splash_until && (loading.content || now >= pc5_splash_until)) {
++            pw_videoout_ps5_splash_hide();
++            PS5LOG_LOG("PC5 launch picture gone by=%s ms=%llu", loading.content ? "game" : "time",
++                       (unsigned long long)((now - started) / 1000000u));
++            pc5_splash_until = 0;
++        }
+         pc5_game_tick(start.descriptor, &pad, pad_status == PW_OK, &video, video_status == PW_OK, shown, loading.content,
+                       now);
+ #endif
+-- 
+2.50.0
+

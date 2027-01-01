@@ -1,3 +1,41 @@
+diff --git a/tests/test_screen.c b/tests/test_screen.c
+index 748f429..98e425a 100644
+--- a/tests/test_screen.c
++++ b/tests/test_screen.c
+@@ -56,7 +56,8 @@ int sceVideoOutRegisterBuffers2(int32_t h, int32_t set, int32_t start, void *buf
+     on_screen_width = set_width;
+     return 0;
+ }
+-int sceSystemServiceHideSplashScreen(void) { return 0; }
++static unsigned splash_hides;
++int sceSystemServiceHideSplashScreen(void) { splash_hides++; return 0; }
+ int pw_agc_ps5_open(PwAgcPs5 *agc) { (void)agc; return PW_OK; }
+ int pw_agc_ps5_close(PwAgcPs5 *agc) { (void)agc; return PW_OK; }
+ int pw_agc_ps5_copy_flip(PwAgcPs5 *agc, int h, int i, const void *from, void *to, uint32_t bytes, uint64_t arg)
+@@ -130,6 +131,23 @@ int main(void)
+ {
+     test_library();
+ 
++    /* The launch picture goes once a picture is on screen, not as the display opens; a hold
++     * keeps it over a closed and opened display until told, and it goes once. */
++    {
++        static PwVideoOutPs5 screen;
++        static uint32_t picture[1920 * 1080];
++        const PwPresentFrame frame = { (const uint8_t *)picture, 1920, 1080, 1920 * 4, PW_PRESENT_BGRX8 };
++        pw_videoout_ps5_splash_hold(~0ull);
++        CHECK(pw_videoout_ps5_open(&screen) == PW_OK && !splash_hides);
++        CHECK(pw_videoout_ps5_present_scaled(&screen, &frame, PW_PRESENT_SCALE_FIT, 0) == PW_OK && !splash_hides);
++        CHECK(pw_videoout_ps5_close(&screen) == PW_OK && pw_videoout_ps5_open(&screen) == PW_OK && !splash_hides);
++        pw_videoout_ps5_splash_hold(1);   /* a time gone by */
++        CHECK(!splash_hides && pw_videoout_ps5_present_scaled(&screen, &frame, PW_PRESENT_SCALE_FIT, 0) == PW_OK && splash_hides == 1);
++        pw_videoout_ps5_splash_hide();
++        CHECK(pw_videoout_ps5_present_scaled(&screen, &frame, PW_PRESENT_SCALE_FIT, 0) == PW_OK && splash_hides == 1);
++        pw_videoout_ps5_close(&screen);
++    }
++
+     static PwVideoOutPs5 video;
+     static uint32_t menu[2560 * 1080], loading[1280 * 720];
+     static unsigned char used[2560 * 1152];
 diff --git a/title/pc5_console.c b/title/pc5_console.c
 index af0e034..d09dc15 100644
 --- a/title/pc5_console.c
@@ -38,6 +76,110 @@ index af0e034..d09dc15 100644
          if (now - last_report >= 30000 && drawn) {
              snprintf(line, sizeof(line), "PC5 frames=%llu drawn=%llu draw_ms_avg=%.1f screen=%s",
                       (unsigned long long)frames, (unsigned long long)drawn, (double)draw_ms / (double)drawn,
+diff --git a/title/pc5_matrix.c b/title/pc5_matrix.c
+index 7cb2568..81c1201 100644
+--- a/title/pc5_matrix.c
++++ b/title/pc5_matrix.c
+@@ -12,16 +12,16 @@
+ #include <unistd.h>
+ #include <string.h>
+ 
+-/* Where the circle and the words sit, in the 1280x720 frame: the bottom right corner, the words
++/* Where the circle and the words sit, in the 1920x1080 frame: the bottom right corner, the words
+  * just left of the circle, as games show their own loading. */
+-enum { SPIN_X = 1280 - 52, SPIN_Y = 720 - 48, SPIN_R = 11, WORDS_RIGHT = SPIN_X - SPIN_R - 18, WORDS_Y = SPIN_Y + 9,
+-       SPACING = 7 };
++enum { SPIN_X = 1920 - 84, SPIN_Y = 1080 - 72, SPIN_R = 17, WORDS_RIGHT = SPIN_X + SPIN_R, WORDS_Y = SPIN_Y - 42,
++       SPACING = 2, LONG_MS = 30000 };
+ 
+ struct Pc5Matrix {
+     Pc5Fonts own;          /* the fonts it was given, freed with it */
+     const Pc5Fonts *fonts; /* &own, or the caller's */
+     uint32_t *px;          /* the frame */
+-    uint32_t *picture;     /* the picture, 1280x720, or NULL: a dark blue fade in its place */
++    uint32_t *picture;     /* the picture, 1920x1080, or NULL: a dark blue fade in its place */
+     char words[96];        /* "LAUNCHING GAME", in the player's language */
+     uint64_t steps;
+     int no_fade;           /* shown at once: PC5 showed it before */
+@@ -56,7 +56,9 @@ static Pc5Matrix *matrix_new(void)
+     m->picture = load_picture();
+     /* TRANSLATORS: over the loading screen's spinning circle while a game starts, shown in capitals
+      * where the language has them. */
+-    pc5_upper(T("Launching game"), m->words, sizeof(m->words));
++    /* ReSkate 5: LOADING is in the picture itself, which the loader goes on showing once the game
++     * draws. These words come after half a minute: new mods are being put together. */
++    pc5_copy(m->words, sizeof(m->words), "New mods take a few minutes the first time");
+     return m;
+ }
+ 
+@@ -85,7 +87,7 @@ void pc5_matrix_at_once(Pc5Matrix *m)
+     if (m) m->no_fade = 1;
+ }
+ 
+-/* image filled into the frame: cut to 16:9 about its middle, then to 1280x720, opaque. */
++/* image filled into the frame: cut to 16:9 about its middle, then to 1920x1080, opaque. */
+ static int fill_frame(const Pc5Image *image, Pc5Image *fitted)
+ {
+     Pc5Image cut = { 0 };
+@@ -227,24 +229,14 @@ const uint32_t *pc5_matrix_step(Pc5Matrix *m)
+             m->px[i] = 0xff000000u | ((((p >> 16) & 255) * k) >> 8) << 16 | ((((p >> 8) & 255) * k) >> 8) << 8 | (((p & 255) * k) >> 8);
+         }
+     }
+-    /* The bottom right corner a little darker, so the words and the circle read on any picture
+-     * (a player's own bright one too): towards the corner, up to about half. */
+-    for (int y = PC5_MATRIX_HEIGHT - 150; y < PC5_MATRIX_HEIGHT; y++)
+-        for (int x = PC5_MATRIX_WIDTH - 620; x < PC5_MATRIX_WIDTH; x++) {
+-            float fy = (float)(y - (PC5_MATRIX_HEIGHT - 150)) / 150.0f, fx = (float)(x - (PC5_MATRIX_WIDTH - 620)) / 620.0f;
+-            float d = fy * fx;
+-            uint32_t k = 256 - (uint32_t)(140.0f * (d < 1.0f ? d : 1.0f)), p = m->px[(size_t)y * PC5_MATRIX_WIDTH + x];
+-            m->px[(size_t)y * PC5_MATRIX_WIDTH + x] = 0xff000000u | ((((p >> 16) & 255) * k) >> 8) << 16 |
+-                                                      ((((p >> 8) & 255) * k) >> 8) << 8 | (((p & 255) * k) >> 8);
+-        }
+     int alpha = (int)(shown * 255.0f);
+-    if (m->fonts->atlas)
++    if (m->fonts->atlas && m->steps * PC5_MATRIX_STEP_MS >= LONG_MS)
+         spaced(&c, m->fonts, WORDS_RIGHT, WORDS_Y, pc5_rgba(222, 230, 242, alpha), m->words);
+ 
+     /* A circle spinning: a faint ring, and a quarter of it going round once a second. */
+     const float pi = 3.14159265f, turn = fmodf(seconds, 1.0f) * 2.0f * pi;
+-    pc5_ring(&c, SPIN_X, SPIN_Y, SPIN_R, 3.0f, pc5_rgba(60, 72, 92, alpha * 150 / 255));
+-    pc5_arc(&c, SPIN_X, SPIN_Y, SPIN_R, 3.0f, turn, turn + pi / 2.0f, pc5_rgba(38, 150, 255, alpha));
++    pc5_ring(&c, SPIN_X, SPIN_Y, SPIN_R, 4.5f, pc5_rgba(90, 100, 116, alpha * 150 / 255));
++    pc5_arc(&c, SPIN_X, SPIN_Y, SPIN_R, 4.5f, turn, turn + pi / 2.0f, pc5_rgba(38, 150, 255, alpha));
+     m->steps++;
+     return m->px;
+ }
+diff --git a/title/pc5_matrix.h b/title/pc5_matrix.h
+index a67e77c..92616e5 100644
+--- a/title/pc5_matrix.h
++++ b/title/pc5_matrix.h
+@@ -3,7 +3,7 @@
+  * glowing blue (art/loading.jpg, built in) or the player's own picture
+  * (pc5_loading_own), and in its bottom right corner "LAUNCHING GAME" and a
+  * circle spinning, no game's name. It doesn't say how far the start is: it spins until the game
+- * shows. Drawn on the CPU into a 1280x720 B,G,R,X frame (the title shows it
++ * shows. Drawn on the CPU into a 1920x1080 B,G,R,X frame (the title shows it
+  * scaled to the screen), a step every 33 ms. (Named for the falling code it
+  * showed before 2.1.2.) */
+ #ifndef PC5_MATRIX_H
+@@ -11,7 +11,7 @@
+ #include "pc5.h"
+ #include "pc5_draw.h"
+ 
+-enum { PC5_MATRIX_WIDTH = 1280, PC5_MATRIX_HEIGHT = 720, PC5_MATRIX_STEP_MS = 33 };
++enum { PC5_MATRIX_WIDTH = 1920, PC5_MATRIX_HEIGHT = 1080, PC5_MATRIX_STEP_MS = 33 };
+ 
+ typedef struct Pc5Matrix Pc5Matrix;
+ 
+@@ -38,7 +38,7 @@ int pc5_loading_own(const char *root, const char *prefix, const char *folder, co
+ /* The loading picture chosen for a game in its Appearance: 0 with its path in out when it has one. */
+ int pc5_loading_chosen(const char *root, const char *prefix, char *out, size_t size);
+ /* image as a loading picture, filled into the frame (cut to 16:9 about its middle), written to
+- * path as a 1280x720 PNG in one go. 0 when written. */
++ * path as a 1920x1080 PNG in one go. 0 when written. */
+ int pc5_loading_save(const Pc5Image *image, const char *path);
+ /* Draws the next step; the frame stays valid until the next call. */
+ const uint32_t *pc5_matrix_step(Pc5Matrix *matrix);
 diff --git a/title/pc5_tile.c b/title/pc5_tile.c
 index 8c6fe9e..2348edf 100644
 --- a/title/pc5_tile.c

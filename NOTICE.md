@@ -7,3 +7,4 @@
 - **vkd3d-proton**: LGPL-2.1. **Mesa (radv)**: MIT.
 - **skate.** is EA's game. No file of it is part of this project. "skate." and related names belong to Electronic Arts. This project is not made or endorsed by EA.
 - **Artwork**: the cover picture is EA's skate. key art, recoloured as a print, with a painted 5 and typed title added for this port. The underlying picture belongs to Electronic Arts.
+- **Start picture**: ReSkate's own start picture, enlarged for this port with Real-ESRGAN. From ReSkate, GPL-3.0.

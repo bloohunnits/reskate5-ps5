@@ -24,3 +24,21 @@ VKD3D_SWAPCHAIN_LATENCY_FRAMES=3
 RESKATE_LOADER_SCREEN_SLOT=14
 # Custom maps: 520 MB + half the map's models kept for models (1), or ReSkate's own 520 MB + 1.5 x (0 or no line).
 RESKATE_LOADER_LIGHT_POOL=1
+# The ReSkate picture fills the screen until the skater is in the city. Any button shows the game sooner. 0 = ReSkate's own small window.
+RESKATE_LOADER_COVER=1
+# 1: that picture is up before the game's first frame too, so no dark blink. 0: from the first frame on.
+RESKATE_LOADER_COVER_FIRST=1
+# 1: mods are linked into the merged folder, not copied: a much quicker first start and half the disk space. 0: copied.
+RESKATE_LOADER_LINKS=1
+# 1: big maps get the video memory that is really free, so fewer pieces are missing. 0: as ReSkate does it.
+RESKATE_LOADER_MAP_ROOM=1
+# The open menu looks through all mod folders again every so many seconds (ReSkate: 1.5). 0: as ReSkate does it.
+RESKATE_LOADER_MENU_SCAN_S=4
+# 1: a refused write while the mods are put together is tried again. 0: as ReSkate does it (it then starts without mods).
+RESKATE_LOADER_TRY_AGAIN=1
+# 1: the game's 25,000 shader sets are kept between maps, not built again: much quicker map changes. 0: as the game does it.
+RESKATE_LOADER_KEEP_SETS=1
+# 1: the red "This map is not loading" message waits 3 minutes, since big maps and a first start need more than 30 seconds and then work. 0: 30 seconds.
+RESKATE_LOADER_LATE_NOTICE=1
+# 1: when pausing a thread or changing a page's rights fails while ReSkate patches the game at the start, it is tried again. 0: as in ReSkate.
+RESKATE_LOADER_SURE_HOOK=1

@@ -4,6 +4,7 @@
  * RESKATE_LOADER_STATS=1: one line a minute in logs\pace.txt, written away from the drawing thread. */
 #define COBJMACROS
 #define CINTERFACE
+#define WIDL_EXPLICIT_AGGREGATE_RETURNS
 #include <initguid.h>
 #include <d3d12.h>
 #include <dxgi1_6.h>
@@ -78,18 +79,32 @@ static void p_wait(void) {
     p_sleep(t, left);
 }
 static void p_mark(void) { p_sent[p_sent_n & 255] = p_now(); InterlockedIncrement(&p_sent_n); }
+static void cv_present(IDXGISwapChain3 *s); static int cv_ready(void); static void cv_queue(IUnknown *q);   /* cover.h */
+static void ks_hook(IUnknown *q);   /* keepsets.h */
 static HRESULT STDMETHODCALLTYPE p_my_present(IDXGISwapChain3 *s, UINT a, UINT f) {
     if (f & DXGI_PRESENT_TEST) return p_present(s, a, f);
-    p_mark(); HRESULT r = p_present(s, a, f); p_wait(); return r;
+    cv_present(s); p_mark(); HRESULT r = p_present(s, a, f); p_wait(); return r;
 }
 static HRESULT STDMETHODCALLTYPE p_my_present1(IDXGISwapChain3 *s, UINT a, UINT f, const DXGI_PRESENT_PARAMETERS *p) {
     if (f & DXGI_PRESENT_TEST) return p_present1(s, a, f, p);
-    p_mark(); HRESULT r = p_present1(s, a, f, p); p_wait(); return r;
+    cv_present(s); p_mark(); HRESULT r = p_present1(s, a, f, p); p_wait(); return r;
+}
+/* The TV has nothing to show from here until the game's first frame, 0.6 s on the PS5: the start picture goes up at once. Off: RESKATE_LOADER_COVER_FIRST=0. */
+static int p_first = 1;
+static void cv_first(IDXGISwapChain1 *c) {
+    /* As many frames as it has buffers, each after the chain's own wait: the game then finds its first buffer and frame count as new. */
+    IDXGISwapChain3 *s = NULL; DXGI_SWAP_CHAIN_DESC1 d; HRESULT r = S_OK; double t = p_now(); UINT i = 0;
+    if (!p_first || !p_present || !cv_ready() || FAILED(IDXGISwapChain1_GetDesc1(c, &d)) || FAILED(IDXGISwapChain1_QueryInterface(c, &IID_IDXGISwapChain3, (void **)&s))) return;
+    HANDLE w = (d.Flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) && p_waitable ? p_waitable(s) : NULL;
+    for (; i < d.BufferCount; i++) { if (w) WaitForSingleObject(w, 200); cv_present(s); if (FAILED(r = p_present(s, 0, 0))) break; }
+    say("start picture up before the game's first frame: %u of %u, %lx, next buffer %u, %.0f ms", i, d.BufferCount, r, IDXGISwapChain3_GetCurrentBackBufferIndex(s), p_now() - t);
+    IDXGISwapChain3_Release(s);
 }
 static HRESULT STDMETHODCALLTYPE p_my_create(IDXGIFactory2 *f, IUnknown *q, HWND w, const DXGI_SWAP_CHAIN_DESC1 *d, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC *fd, IDXGIOutput *o, IDXGISwapChain1 **out) {
     HRESULT r = p_create(f, q, w, d, fd, o, out);
-    if (SUCCEEDED(r)) { void **v = *(void ***)*out;
-        p_slot(v, 8, p_my_present, (void **)&p_present); p_slot(v, 22, p_my_present1, (void **)&p_present1); p_slot(v, 33, p_my_waitable, (void **)&p_waitable); }
+    if (SUCCEEDED(r)) { cv_queue(q); ks_hook(q); void **v = *(void ***)*out;
+        p_slot(v, 8, p_my_present, (void **)&p_present); p_slot(v, 22, p_my_present1, (void **)&p_present1); p_slot(v, 33, p_my_waitable, (void **)&p_waitable);
+        cv_first(*out); }
     return r;
 }
 static int pace_start(int mode, int spare, const wchar_t *stats, int every_s) {

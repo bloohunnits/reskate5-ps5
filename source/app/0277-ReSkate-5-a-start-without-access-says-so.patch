@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000277 Mon Sep 17 00:00:00 2001
+From: ReSkate 5 <pc5@localhost>
+Date: Fri, 1 Jan 2027 19:00:00 +0000
+Subject: [PATCH] ReSkate 5: a start without access to the console's files says so
+
+Without the helper's grant the title closed to the home screen with no word. It now
+sends the console's notification first, also when /data is there but can't be read, where
+PC5's own screen came up.
+---
+diff --git a/native/wine64_main.c b/native/wine64_main.c
+--- a/native/wine64_main.c
++++ b/native/wine64_main.c
+@@ -2051,5 +2051,16 @@
+     pw_hid_ps5_preload(hid_log);   /* before the /data grant changes the title's credentials */
+-    if (open_library() != 0) {
++    struct stat seen;
++    /* A tile whose helper didn't answer while /data is there but can't be read: the same. */
++    if (open_library() != 0 || (!stat("/app0/pc5-tile.json", &seen) && lstat("/data", &seen))) {
+         PS5LOG_LOG("PW_WINE64 startup blocked reason=data-helper-incomplete");
++#ifdef PW_PC5
++        {
++            extern int sceKernelSendNotificationRequest(int, void *, size_t, int);
++            static struct { char head[45], message[3075]; } note;
++            snprintf(note.message, sizeof(note.message), "This app couldn't get access to the PS5's files. Restart the PS5, run your "
++                     "jailbreak again, then start the app again.");
++            (void)sceKernelSendNotificationRequest(0, &note, sizeof(note), 0);
++        }
++#endif
+         ps5log_close("data-helper-incomplete");
+         return 1;
+-- 
+2.50.0
+

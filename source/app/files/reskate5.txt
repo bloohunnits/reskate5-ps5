@@ -6,3 +6,10 @@ memory_settings = on
 # The app carries the ReSkate version it was tested with, and puts it in place of an older
 # one. Your old file is kept as pc5/reskate-before-update.dll. Put off to stay on your own.
 reskate_update = on
+# Each start looks at the size of the game's 98 data files, so a copy that stopped halfway is
+# said on screen and doesn't crash. Put off to start anyway.
+check_game_files = on
+# ReSkate needs one small download (9 MB, clothes and challenges), which its PC launcher
+# normally fetches. The app gets it once from ReSkate's own page when it is missing. Put off
+# to never use the network. Without it no skater appears.
+fetch_game_cache = on

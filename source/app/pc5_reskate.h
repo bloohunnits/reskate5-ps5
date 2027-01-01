@@ -26,6 +26,8 @@ void pc5_reskate_begin(Pc5ReskatePrep *prep, const char *root, const char *app);
 /* Works for about budget_ms: 1 ready, 0 more to do, -1 it can't start (prep->error). */
 int pc5_reskate_step(Pc5ReskatePrep *prep, int budget_ms);
 void pc5_reskate_end(Pc5ReskatePrep *prep);
+/* 0 when the player's reskate-loader.txt turns the start picture off (RESKATE_LOADER_COVER=0). */
+int pc5_reskate_cover(const char *root);
 /* Why the last start of this process couldn't go on, or "". */
 const char *pc5_reskate_problem(void);
 /* This process was started as ReSkate 5: a message's end closes the app, not opens PC5's library. */
