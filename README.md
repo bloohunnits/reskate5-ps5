@@ -58,7 +58,7 @@ This is not a recompilation. skate. is a closed Windows program, so it runs thro
 
 ## Install
 
-1. Install the `PPSA99224` app on the PS5 (from RecompStore, or the zip on the releases page).
+1. Put the app on the PS5: download `PPSA99224.zip` from the [releases page](https://github.com/bloohunnits/reskate5-ps5/releases), unzip it, copy the `PPSA99224` folder to `/data/homebrew/` on the PS5 and register it with your homebrew launcher. The zip holds only open-source parts and this port's art; no game files.
 2. On the computer, send your game to the PS5:
 
    ```
