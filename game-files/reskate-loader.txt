@@ -1,0 +1,26 @@
+# Settings for ReSkate, read by the loader at each start. NAME=value, one per line.
+RESKATE_LOOSE_FILES=1
+RESKATE_FORCE_WINDOWED=1
+RESKATE_WINDOW_WIDTH=2560
+RESKATE_WINDOW_HEIGHT=1440
+RESKATE_STARTUP_COMMANDS=perf gi 60;perf meshtree 1
+RESKATE_CRASH_REPORTING=0
+RESKATE_DISCORD=0
+# Memory: smaller pools (0 = the game's own size). Delete these two lines to go back to ReSkate's sizes.
+RESKATE_LOADER_MORPH_MB=0
+RESKATE_LOADER_BODIES=0
+# Quick memory checks: ReSkate's checks of the game's memory skip a slow trip through Wine. 0 = off.
+RESKATE_LOADER_FAST_READ=1
+
+# Input delay on the PS5: 2 = short line with a spare frame, no regular repeated pictures. 1 = the first version. 0 = off.
+RESKATE_LOADER_PACE=2
+# Finished picture kept in line, in ms (9 to 60). More = hides bigger hitches, less = quicker controls.
+RESKATE_LOADER_SPARE_MS=27
+# A line every N seconds in logs\pace.txt (60 = one a minute): frames, repeated pictures, late frames. 0 = off.
+RESKATE_LOADER_STATS=60
+# How many finished frames may wait for the TV. 3 = stock, and what was tested on the PS5.
+VKD3D_SWAPCHAIN_LATENCY_FRAMES=3
+# The game saves its screen size as a place in a list, and the list changes with the app's resolution. This keeps the full screen at place 14. 0 = off.
+RESKATE_LOADER_SCREEN_SLOT=14
+# Custom maps: 520 MB + half the map's models kept for models (1), or ReSkate's own 520 MB + 1.5 x (0 or no line).
+RESKATE_LOADER_LIGHT_POOL=1
