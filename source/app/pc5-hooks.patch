@@ -1,0 +1,133 @@
+diff --git a/title/pc5_console.c b/title/pc5_console.c
+index af0e034..d09dc15 100644
+--- a/title/pc5_console.c
++++ b/title/pc5_console.c
+@@ -5,6 +5,7 @@
+ #include "pc5_console.h"
+ #include "pc5_i18n.h"
+ #include "pc5_home.h"
++#include "pc5_reskate.h"
+ #include "pc5.h"
+ #include "pc5_game.h"
+ #include "pc5_library.h"
+@@ -40,6 +41,8 @@
+ 
+ int sceSystemServiceParamGetInt(int id, int *value);
+ int sceSystemServiceLoadExec(const char *path, char *const argv[]);
++int sceSystemServiceGetAppIdOfRunningBigApp(void);
++int sceSystemServiceKillApp(int app, int how, int reason, int core_dump);
+ 
+ /* The console's notification (libkernel): text in the request's message. */
+ typedef struct NotifyRequest {
+@@ -760,6 +763,18 @@ void pc5_console_run(const Pc5Console *config)
+             usleep(12000);
+         }
+         frames++;
++        /* ReSkate 5's message closed: the app ends, back to the home screen, as a game started
++         * from a tile does (close_title_to_home in wine64_main.c). */
++        if (pc5_reskate_left()) {
++            int app = sceSystemServiceGetAppIdOfRunningBigApp();
++            plain_log("PC5 ReSkate 5 message closed: to the home screen");
++            sound_end();
++            pw_videoout_ps5_close(&video);
++            if (app > 0) (void)sceSystemServiceKillApp(app, -1, 0, 0);
++            usleep(5000000);
++            (void)sceSystemServiceLoadExec("exit", NULL);
++            for (;;) usleep(1000000);
++        }
+         if (now - last_report >= 30000 && drawn) {
+             snprintf(line, sizeof(line), "PC5 frames=%llu drawn=%llu draw_ms_avg=%.1f screen=%s",
+                      (unsigned long long)frames, (unsigned long long)drawn, (double)draw_ms / (double)drawn,
+diff --git a/title/pc5_tile.c b/title/pc5_tile.c
+index 8c6fe9e..2348edf 100644
+--- a/title/pc5_tile.c
++++ b/title/pc5_tile.c
+@@ -19,7 +19,7 @@
+ #include <sys/stat.h>
+ #include <unistd.h>
+ 
+-enum { STAGE_RECOVER, STAGE_FIND, STAGE_RUNTIME, STAGE_PROFILE, STAGE_READY };
++enum { STAGE_RECOVER, STAGE_RESKATE, STAGE_FIND, STAGE_RUNTIME, STAGE_PROFILE, STAGE_READY };
+ 
+ /* A profile id as prospero-win takes one: a lower-case letter or digit, then
+  * those, '-' and '_'. */
+@@ -673,6 +673,18 @@ int pc5_tile_prepare_step(Pc5TilePrep *prep, int budget_ms)
+             if (pc5_recover_step(prep->root, &prep->remove, budget_ms)) return 0;
+             pc5_remove_end(&prep->remove);
+             prep->stage = STAGE_FIND;
++            if (pc5_reskate_app(prep->app, prep->id)) {
++                pc5_copy(prep->title, sizeof(prep->title), "ReSkate 5");
++                pc5_reskate_begin(&prep->reskate, prep->root, prep->app);
++                prep->stage = STAGE_RESKATE;
++            }
++            break;
++        case STAGE_RESKATE:
++            step = pc5_reskate_step(&prep->reskate, budget_ms);
++            if (step < 0) return fail(prep, prep->reskate.error);
++            if (!step) return 0;
++            pc5_reskate_end(&prep->reskate);
++            prep->stage = STAGE_FIND;
+             break;
+         case STAGE_FIND:
+             if (find(prep)) return -1;
+@@ -729,4 +741,5 @@ void pc5_tile_prepare_end(Pc5TilePrep *prep)
+ {
+     pc5_remove_end(&prep->remove);
+     pc5_runtime_end(&prep->runtime);
++    pc5_reskate_end(&prep->reskate);
+ }
+diff --git a/title/pc5_tile.h b/title/pc5_tile.h
+index 390a46f..962e10b 100644
+--- a/title/pc5_tile.h
++++ b/title/pc5_tile.h
+@@ -15,6 +15,7 @@
+  * docs/plans/standalone-tile-launchers.md has the design. */
+ #ifndef PC5_TILE_H
+ #define PC5_TILE_H
++#include "pc5_reskate.h"
+ #include "pc5.h"
+ #include "pc5_game.h"
+ #include "pc5_library.h"
+@@ -43,6 +44,7 @@ typedef struct Pc5TilePrep {
+     int copying;                 /* .NET's runtime is being copied (runtime has the counts) */
+     Pc5Remove remove;
+     Pc5Runtime runtime;
++    Pc5ReskatePrep reskate;      /* ReSkate 5: the uploaded folder readied (pc5_reskate.h) */
+     char error[PC5_ERROR];
+ } Pc5TilePrep;
+ 
+diff --git a/title/pc5_ui.c b/title/pc5_ui.c
+index 94017d4..7060673 100644
+--- a/title/pc5_ui.c
++++ b/title/pc5_ui.c
+@@ -1,6 +1,7 @@
+ /* SPDX-License-Identifier: GPL-3.0-or-later */
+ /* PC5: the launcher's screens (pc5_ui.h). */
+ #include "pc5_ui.h"
++#include "pc5_reskate.h"
+ #include "pc5_backgrounds.h"
+ #include "pc5_identity.h"
+ #include "pc5_ftp.h"
+@@ -5575,6 +5576,12 @@ int pc5_ui_update(Pc5Ui *ui, const Pc5Input *input, uint64_t now_ms)
+             if (ui->start[0]) {
+                 int index = pc5_library_find(&ui->library, ui->start);
+                 say(ui, "PC5 tile game=%s found=%d", ui->start, index >= 0);
++                /* ReSkate 5's own reason (pc5_reskate.h): where to put the game. */
++                if (!strcmp(ui->start, PC5_RESKATE_ID) && pc5_reskate_problem()[0]) {
++                    message(ui, 0, "ReSkate 5 can't start yet", pc5_reskate_problem(), S_LIBRARY);
++                    ui->start[0] = 0;
++                    break;
++                }
+                 if (index >= 0 && ui->library.games[index].playable) {
+                     pc5_copy(ui->launch_id, sizeof(ui->launch_id), ui->start);
+                     ui->start[0] = 0;
+@@ -6795,7 +6802,8 @@ int pc5_ui_update(Pc5Ui *ui, const Pc5Input *input, uint64_t now_ms)
+             break;
+         }
+         if (k & (accept | back)) {
+-            if (ui->back_to == S_LIBRARY && ui->issue_pending) issue_message(ui);
++            if (pc5_reskate_active()) pc5_reskate_leave();
++            else if (ui->back_to == S_LIBRARY && ui->issue_pending) issue_message(ui);
+             else go(ui, ui->back_to);
+         }
+         break;

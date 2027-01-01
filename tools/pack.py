@@ -35,7 +35,7 @@ def main():
             check(rel, p); k.write(p, f"ReSkate-PS5-kit-{v}/{rel}"); n += 1
     print(z, n, "files", os.path.getsize(z) >> 10, "KB")
     if "--app" in sys.argv:
-        app = os.path.join(os.path.dirname(ROOT), "standalone", "PPSA99224"); z = os.path.join(out, "PPSA99224.zip"); n = 0
+        app = os.path.join(os.path.dirname(ROOT), *(("standalone", "PPSA99224") if v.startswith("0.1.") else ("standalone", "next", "PPSA99224"))); z = os.path.join(out, "PPSA99224.zip"); n = 0
         with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as k:
             for rel, p in listed(app, os.listdir(app)):
                 check(rel, p, text=False); k.write(p, "PPSA99224/" + rel); n += 1

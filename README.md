@@ -8,7 +8,7 @@ ReSkate 5 runs [ReSkate](https://thunderstore.io/c/reskate/), the offline mod of
 
 This is not a recompilation. skate. is a closed Windows program, so it runs through a Windows layer inside the app.
 
-> **Version 0.1.0 does not start on a PS5 where ReSkate was never added through PC5.** It stops with "It isn't in PC5 any more". The app needs Windows folders and records that only PC5 makes, and this version does not make them itself. If that is your PS5, follow "First, if ReSkate was never in PC5" under Install. A version that needs no PC5 is being worked on.
+> **Version 0.1.0 does not start on a PS5 where ReSkate was never added through PC5.** It stops with "It isn't in PC5 any more". The app needs Windows folders and records that only PC5 makes, and this version does not make them itself. If that is your PS5, follow "First, if ReSkate was never in PC5" under Install. Version 0.2.0 needs no PC5 and no installer: you only copy your ReSkate folder. Its code is in `source/app`; it is released once a first start with a copied game has been run on a PS5.
 
 > Everything below was measured on **one PS5, firmware 14.42, ReSkate 20261215**, on 31 December 2026. Nobody else has run it yet. Read "Not tested" before you rely on it.
 

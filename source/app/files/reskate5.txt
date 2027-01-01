@@ -1,0 +1,5 @@
+# ReSkate 5 made this file on its first start. Delete it to have the two screen and
+# graphics memory settings added to controls.txt again if they are missing.
+# At each start the app sets the sizes of the game's replay, model and texture memory to
+# what fits the PS5. Put off in place of on below to keep your own sizes.
+memory_settings = on

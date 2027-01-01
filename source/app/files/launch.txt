@@ -1,0 +1,1 @@
+-Window.Width 2560 -Window.Height 1440 -Window.AutoSize 0 -Window.FullscreenAutoSize 0 -RenderDevice.FullscreenModeEnable 0 -RenderDevice.WindowedBorderless 0
