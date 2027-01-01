@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ReSkate for PS5: puts YOUR OWN copy of the game on your PS5, next to the ReSkate app.
+"""ReSkate 5: puts YOUR OWN copy of the game on your PS5, next to the ReSkate 5 app.
 
   python3 install.py --game "/path/to/your ReSkate game folder" --ps5 PS5-ADDRESS
 
@@ -15,6 +15,24 @@ SKIP_DIRS = {"logs", ".reskate", ".reskate-official", ".reskate-builtin", ".resk
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Memory settings written into the player's own two script files: replay MB, model KB, model headroom KB, texture KB.
 REPLAY_MB, MESH_KB, MESH_HEAD_KB, TEXTURE_KB = 200, 413344, 16384, 641040
+# The app's own settings for this game on the PS5 (screen size, graphics memory told to the game).
+SETTINGS = "/data/prospero-win/prefixes/reskate/pc5/controls.txt"
+SETTINGS_FILE = "pc5-controls.txt"
+SETTINGS_KEYS = {"video_memory": "5gb", "resolution": "1440p"}   # 5 GB: large custom maps need it; 1440p: what was tested
+
+
+def settings_text(old):
+    """The settings to write: the kit's tested file on a fresh PS5, else the player's own with the two keys set."""
+    if not old:
+        return open(os.path.join(HERE, "game-files", SETTINGS_FILE), encoding="utf-8").read()
+    out, seen = [], set()
+    for line in old.splitlines():
+        key = line.split("=")[0].strip()
+        if key in SETTINGS_KEYS and not line.lstrip().startswith("#"):
+            line = f"{key} = {SETTINGS_KEYS[key]}"; seen.add(key)
+        out.append(line)
+    out += [f"{k} = {v}" for k, v in SETTINGS_KEYS.items() if k not in seen]
+    return "\n".join(out) + "\n"
 
 
 def sha256(path):
@@ -63,7 +81,8 @@ def plan(game, tmp):
     files.update(edited_scripts(game, tmp))
     kit = os.path.join(HERE, "game-files")
     for n in os.listdir(kit):
-        files[n] = os.path.join(kit, n)
+        if n != SETTINGS_FILE:
+            files[n] = os.path.join(kit, n)
     return sorted(files.items())
 
 
@@ -89,6 +108,18 @@ class Ftp:
         except ftplib.all_errors:
             return None
 
+    def text(self, path):
+        buf = []
+        try:
+            self.f.retrbinary("RETR " + path, buf.append)
+        except ftplib.all_errors:
+            return None
+        return b"".join(buf).decode("utf-8", "replace")
+
+    def put_text(self, text, path):
+        import io
+        self.mkdirs(os.path.dirname(path)); self.f.storbinary("STOR " + path, io.BytesIO(text.encode("utf-8")))
+
     def put(self, local, path):
         with open(local, "rb") as f:
             self.f.storbinary("STOR " + path, f, blocksize=1 << 20)
@@ -98,6 +129,7 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--game", required=True); a.add_argument("--ps5"); a.add_argument("--port", type=int, default=2121)
     a.add_argument("--dry-run", action="store_true")
+    a.add_argument("--keep-settings", action="store_true", help="leave the app's screen and graphics memory settings on the PS5 as they are")
     o = a.parse_args()
     game = os.path.abspath(os.path.expanduser(o.game))
     for need in ("Skate.exe", "ReSkate.dll"):
@@ -113,6 +145,8 @@ def main():
         if o.dry_run:
             for rel, local in files:
                 print(f"  {os.path.getsize(local):>12}  {rel}")
+            if not o.keep_settings:
+                print(f"  and the app's settings at {SETTINGS}: " + ", ".join(f"{k} = {v}" for k, v in SETTINGS_KEYS.items()))
             return
         if not o.ps5:
             sys.exit("--ps5 <address of your PS5> is needed (or --dry-run).")
@@ -130,6 +164,13 @@ def main():
             sent += 1
             if i % 50 == 0 or want > (200 << 20):
                 print(f"  {i} of {len(files)}")
+        if not o.keep_settings:
+            old = ftp.text(SETTINGS); new = settings_text(old)
+            if new != old:
+                ftp.put_text(new, SETTINGS)
+                if ftp.text(SETTINGS) != new:
+                    sys.exit("The app's settings file did not arrive right. Run the same command again.")
+            print("settings: " + ("already right" if new == old else "written (new file)" if not old else "updated") + " (" + ", ".join(f"{k} = {v}" for k, v in SETTINGS_KEYS.items()) + ")")
         print(f"done: {sent} sent, {skipped} already there. Start ReSkate 5 from the PS5 home screen.")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

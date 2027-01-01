@@ -41,7 +41,7 @@ This is not a recompilation. skate. is a closed Windows program, so it runs thro
 ## Not tested
 
 - **A PS5 that never had PC5 installed.** On the test console, PC5 had created the Windows folders and held the game before this app existed. Whether ReSkate 5 sets up a fresh console by itself is unknown. If it does not start, install PC5 2.7.5 once, add the game there under the name `reskate`, and try again.
-- **`install.py` against a real PS5.** It has only had a dry run. The test console got its files another way.
+- **`install.py` against a real PS5.** It has only had dry runs and offline checks. The test console got its files another way.
 - **Online and network play.** Off by default and never tried.
 - **Any other console or firmware.**
 - **Long sessions.** The longest was about 30 minutes.
@@ -88,7 +88,7 @@ This is not a recompilation. skate. is a closed Windows program, so it runs thro
 | `RESKATE_LOADER_SCREEN_SLOT` | Keeps the game on the full 1440p screen | 14 |
 | `RESKATE_LOADER_STATS` | Writes frame statistics to `logs/pace.txt` every N seconds | 60 |
 
-Video memory told to the game is in `pc5/controls.txt` beside the Windows folders (`video_memory = 5gb`).
+Screen size and the video memory told to the game are in `pc5/controls.txt` beside the Windows folders (`resolution = 1440p`, `video_memory = 5gb`). The installer writes both.
 
 ## How it is built
 

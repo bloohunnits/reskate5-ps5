@@ -1,0 +1,74 @@
+# This game's controller in PC5 (Triangle on the game, then Controller)
+mode = xinput
+left_stick = keys
+right_stick = pointer
+pointer_speed = 4
+# The button that slows the pointer while held, and by how much (%)
+slow_button = none
+slow_percent = 50
+# Button mapping, then Touchpad: button (one button), zones (halves and swipes) or mouse
+touchpad_mode = button
+# Triangle on the game, then Frame generation: off, on (60 -> 120, or 30 -> 60 at 60 Hz) or mihawkgen (40 -> 120)
+frame_generation = off
+# Triangle on the game, then Frame rate cap: off, 30, or 40 and 60 with 120 Hz output
+frame_rate_cap = off
+# Triangle on a 32-bit game, then Game memory: auto (as Windows) or 4gb
+memory = auto
+# Triangle on the game, then Graphics memory: auto, full (Maximum), or 2gb, 3gb, 5gb, 6gb (a 64-bit game), 512mb, 1gb, 3gb (a 32-bit one)
+video_memory = 5gb
+# Triangle on the game, then Resolution
+resolution = 1440p
+# Triangle on the game, then Aspect ratio
+aspect_ratio = keep
+# Triangle on the game, then Stutter fix
+cpu_sharing = off
+# Triangle on the game, then Graphics, then CPU cores: all, 4, 6 or 8
+cpu_cores = all
+# Triangle on the game, then Graphics mode: auto, wine_vulkan (Alternative), wine (Compatibility), wine_2d (2D only) or windows_only (Windows only)
+graphics_api = auto
+# Triangle on the game, then Manage, then Steam emulator: auto, pc5 (in place of the game's own stand-in too) or off
+steam_emulator = auto
+# Triangle on the game, then Manage, then Steam Online: off, or on for real Steam multiplayer tickets
+steam_online = off
+# Triangle on the game, then Manage, then Direct system calls: off, or on for a game that makes them (needs kstuff-ng with SUD)
+direct_system_calls = off
+# Triangle on the game, then Manage, then Read data files: off, or on for a game that hangs while loading
+read_data_files = off
+# Triangle on the game, then Controller: the mouse pointer shown, or hides when unused
+mouse_pointer = shown
+# Triangle on the game, then Create button (Xbox controller and DualSense): sent, or kept for the PS5's screenshots
+create_button = kept
+# Triangle on the game, then Sound output: 2 (stereo), 6 (5.1) or 8 (7.1)
+speakers = 2
+cross = space
+circle = ctrl
+square = r
+triangle = e
+l1 = q
+r1 = f
+l2 = mouse_right
+r2 = mouse_left
+l3 = shift
+r3 = v
+up = up
+down = down
+left = left
+right = right
+options = escape
+create = tab
+touchpad = enter
+left_stick_up = w
+left_stick_down = s
+left_stick_left = a
+left_stick_right = d
+right_stick_up = up
+right_stick_down = down
+right_stick_left = left
+right_stick_right = right
+touch_left = enter
+touch_right = escape
+swipe_up = none
+swipe_down = none
+swipe_left = none
+swipe_right = none
+two_finger = none
