@@ -18,6 +18,7 @@ This is not a recompilation. skate. is a closed Windows program, so it runs thro
 |---|---|---|
 | Starts as its own app | Yes, from the home screen tile | Started many times |
 | First start with only a copied game (0.2.0) | Built its own setup, loaded the city, about 58 to 60 FPS | Once, with a separate test app on the same PS5. Its biggest game files were read from a copy already on the console |
+| A mod copied into the `Mods` folder of that new setup | Merged and mounted, city loaded | One mod, once |
 | Message when the game is missing (0.2.0) | Shown on screen | Once |
 | Resolution | True 2560x1440, shown on a 4K TV | The app's own log of the picture size |
 | Speed, stock city, no mods | 59.9 FPS | 15 minutes of skating |
