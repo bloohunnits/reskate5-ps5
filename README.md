@@ -8,6 +8,8 @@ ReSkate 5 runs [ReSkate](https://thunderstore.io/c/reskate/), the offline mod of
 
 This is not a recompilation. skate. is a closed Windows program, so it runs through a Windows layer inside the app.
 
+> **Version 0.1.0 does not start on a PS5 where ReSkate was never added through PC5.** It stops with "It isn't in PC5 any more". The app needs Windows folders and records that only PC5 makes, and this version does not make them itself. If that is your PS5, follow "First, if ReSkate was never in PC5" under Install. A version that needs no PC5 is being worked on.
+
 > Everything below was measured on **one PS5, firmware 14.42, ReSkate 20261215**, on 31 December 2026. Nobody else has run it yet. Read "Not tested" before you rely on it.
 
 ## What works
@@ -28,6 +30,10 @@ This is not a recompilation. skate. is a closed Windows program, so it runs thro
 | Controller | Works | Played |
 | Saves | Kept across about ten restarts | |
 
+## What does not work
+
+- **Starting on a PS5 where ReSkate was never added through PC5.** The test console had the game in PC5 before this app existed, which hid the problem. It was found on 1 January 2027 by running the app's own start-up check on a computer against the files `install.py` leaves: it stops at "It isn't in PC5 any more".
+
 ## What is rough
 
 - **The largest custom maps can show missing parts.** The game is told how much video memory it has, and ReSkate gives a map's models only half of what is free. With 4 GB, a map with 1.8 GB of models got 0.8 GB, and parts of it did not appear, at a steady 60 FPS. The setting is now 5 GB; whether that cures it is **not tested yet**.
@@ -40,7 +46,7 @@ This is not a recompilation. skate. is a closed Windows program, so it runs thro
 
 ## Not tested
 
-- **A PS5 that never had PC5 installed.** On the test console, PC5 had created the Windows folders and held the game before this app existed. Whether ReSkate 5 sets up a fresh console by itself is unknown. If it does not start, install PC5 2.7.5 once, add the game there under the name `reskate`, and try again.
+- **The PC5 steps under Install, from start to finish on a new PS5.** They follow how the test console was set up and how PC5 names its games.
 - **`install.py` against a real PS5.** It has only had dry runs and offline checks. The test console got its files another way.
 - **Online and network play.** Off by default and never tried.
 - **Any other console or firmware.**
@@ -51,12 +57,25 @@ This is not a recompilation. skate. is a closed Windows program, so it runs thro
 
 ## What you need
 
+- [PC5](https://github.com/bornaradusin/PC5) 2.7.5 on the PS5, for version 0.1.0 (see Install).
 - A jailbroken PS5 with an FTP server running (most jailbreak setups start one on port 2121).
 - A working ReSkate setup on a computer: the folder that holds `Skate.exe` and `ReSkate.dll`. ReSkate 20261215 is the version the memory savings were checked against; on another version they switch themselves off.
 - About 15 GB free on the PS5, and about as much again if you add many mods.
 - Python 3 on the computer.
 
 ## Install
+
+### First, if ReSkate was never in PC5
+
+Do this once, before running `install.py`:
+
+1. Install PC5 2.7.5 on the PS5.
+2. Name your game folder exactly `ReSkate` and add it in PC5 as a game, with `Skate.exe` as its program. PC5 names its records after the folder, and ReSkate 5 looks for `reskate`.
+3. If you already ran `install.py`, first rename `/data/prospero-win/prefixes/reskate` on the PS5 to something else. Otherwise PC5 calls the game `reskate-2` and ReSkate 5 does not find it.
+
+Keep the game in PC5 afterwards: uninstalling it there removes what ReSkate 5 needs.
+
+### Then
 
 1. Put the app on the PS5: download `PPSA99224.zip` from the [releases page](https://github.com/bloohunnits/reskate5-ps5/releases), unzip it, copy the `PPSA99224` folder to `/data/homebrew/` on the PS5 and register it with your homebrew launcher. The zip holds only open-source parts and this port's art; no game files.
 2. On the computer, send your game to the PS5:
