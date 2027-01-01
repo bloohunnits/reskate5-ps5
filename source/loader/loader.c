@@ -154,6 +154,7 @@ static DWORD WINAPI read_stats(void *x) { (void)x; LARGE_INTEGER f; QueryPerform
 #include "pace.h"
 #endif
 #include "screens.h"
+#include "runagain.h"
 
 static void stop(const char *why) {
     say("STOP: %s", why);
@@ -306,6 +307,7 @@ __attribute__((used)) void at_entry(void) {
 #ifdef READSTATS
     CloseHandle(CreateThread(NULL, 0, read_stats, NULL, 0, NULL));
 #endif
+    if (number_from(L"RESKATE_LOADER_RUN_AGAIN") != 0) say("refused code runs again: %d", AddVectoredExceptionHandler(1, run_again) != NULL);
     smaller_pools(mod); light_map_pool(mod);
     if (!init) stop("ReSkate.dll has no start function.");
     say("ReSkate.dll at %p, starting it", (void *)mod);

@@ -3,3 +3,6 @@
 # At each start the app sets the sizes of the game's replay, model and texture memory to
 # what fits the PS5. Put off in place of on below to keep your own sizes.
 memory_settings = on
+# The app carries the ReSkate version it was tested with, and puts it in place of an older
+# one. Your old file is kept as pc5/reskate-before-update.dll. Put off to stay on your own.
+reskate_update = on

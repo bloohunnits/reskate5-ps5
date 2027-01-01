@@ -2,7 +2,8 @@
 /* ReSkate 5's start-up step (pc5_reskate.h). In order, each start:
  *   1. the upload folder made, and a game folder uploaded one level off moved into it
  *   2. the game's Windows made from the app's template when it isn't there (the first start)
- *   3. the game's own two programs looked for, and said on screen when they are missing
+ *   3. the game looked for, and said on screen when it is missing or another version; the
+ *      app's own ReSkate.dll put in place of an older one, which is kept as a backup
  *   4. this port's loader put in place of any file of its name; its two settings files added
  *      when missing; the two memory settings in the game's own scripts set
  *   5. PC5's notes and settings for the game written when missing
@@ -23,6 +24,12 @@
 #define FOLDER "ReSkate"
 #define LOADER "api-ms-win-core-debug-minidump-l1-1-0.dll"
 #define SWITCHES "pc5/reskate5.txt"
+#define MOD "ReSkate.dll"
+#define BACKUP "pc5/reskate-before-update.dll"
+
+/* The one version of Skate.exe every ReSkate so far works with: its link time and size. */
+#define GAME_STAMP 0x6aaf1f8bu
+#define GAME_SIZE 144567168
 
 enum { UPLOAD, WINDOWS_LIST, WINDOWS, GAME, PORT_FILES, NOTES, READY };
 
@@ -83,12 +90,31 @@ void pc5_reskate_begin(Pc5ReskatePrep *prep, const char *root, const char *app)
 
 void pc5_reskate_end(Pc5ReskatePrep *prep) { pc5_buf_free(&prep->list); }
 
-/* 1 when folder holds both of the game's programs. */
+/* 1 when folder holds the game's program. ReSkate.dll may be missing: the app has its own. */
 static int holds_game(const char *folder)
 {
-    char skate[PC5_PATH], reskate[PC5_PATH];
-    return !pc5_join(skate, sizeof(skate), folder, "Skate.exe") && !pc5_join(reskate, sizeof(reskate), folder, "ReSkate.dll") &&
-           pc5_is_file(skate) && pc5_is_file(reskate);
+    char skate[PC5_PATH];
+    return !pc5_join(skate, sizeof(skate), folder, "Skate.exe") && pc5_is_file(skate);
+}
+
+/* A Windows program's link time and size on disk; -1 when path isn't a whole header. */
+static int program(const char *path, uint32_t *stamp, int64_t *size)
+{
+    uint8_t head[4096];
+    struct stat st;
+    uint32_t at;
+    ssize_t got = 0, part;
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) return -1;
+    if (fstat(fd, &st)) { close(fd); return -1; }
+    while (got < (ssize_t)sizeof(head) && (part = read(fd, head + got, sizeof(head) - (size_t)got)) > 0) got += part;
+    close(fd);
+    if (got < (ssize_t)sizeof(head) || head[0] != 'M' || head[1] != 'Z') return -1;
+    memcpy(&at, head + 0x3c, 4);
+    if (at > sizeof(head) - 12 || memcmp(head + at, "PE\0\0", 4)) return -1;
+    memcpy(stamp, head + at + 8, 4);
+    *size = st.st_size;
+    return 0;
 }
 
 /* The one folder in dir that holds the game; -1 when none does, or more than one. */
@@ -160,6 +186,16 @@ static int windows_list(Pc5ReskatePrep *prep)
     return 0;
 }
 
+static int switched_off(Pc5ReskatePrep *prep, const char *line)
+{
+    char path[PC5_PATH];
+    Pc5Buf text = { 0 };
+    int off = !pc5_join(path, sizeof(path), prep->prefix, SWITCHES) && !pc5_read_file(path, &text, 65536) &&
+              !pc5_buf_terminate(&text) && strstr((const char *)text.data, line);
+    pc5_buf_free(&text);
+    return off;
+}
+
 static int copy_over(const char *from, const char *to)
 {
     Pc5Buf data = { 0 };
@@ -228,6 +264,52 @@ static int place(Pc5ReskatePrep *prep, const char *name, const char *to, int alw
     pc5_buf_free(&ours);
     pc5_buf_free(&theirs);
     return status;
+}
+
+/* The app's ReSkate.dll put in place of a missing, cut short or older one. A newer one is the
+ * player's choice and stays. The old file is copied aside first, and the new one only takes
+ * its name when it is whole, so a start cut off here leaves a game that still starts. */
+static int update_mod(Pc5ReskatePrep *prep)
+{
+    char from[PC5_PATH], to[PC5_PATH], backup[PC5_PATH];
+    uint32_t ours, theirs;
+    int64_t our_size, their_size;
+    int there;
+
+    if (pc5_format(from, sizeof(from), "%s/pc5/reskate/" MOD, prep->app) || pc5_join(to, sizeof(to), prep->game, MOD) ||
+        pc5_join(backup, sizeof(backup), prep->prefix, BACKUP))
+        return stop(prep, "ReSkate 5's folder path is too long.");
+    if (program(from, &ours, &our_size)) return stop(prep, "A file is missing from the ReSkate 5 app. Install the app again.");
+    there = !program(to, &theirs, &their_size);
+    if (there && (theirs > ours || (theirs == ours && their_size == our_size))) return 0;
+    if (there && theirs < ours) {
+        if (switched_off(prep, "reskate_update = off")) return 0;
+        backup[strlen(backup) - strlen(strrchr(backup, '/'))] = 0;
+        if (pc5_mkdirs(backup) || pc5_join(backup, sizeof(backup), prep->prefix, BACKUP) || copy_over(to, backup))
+            return stop_errno(prep, "a backup of your ReSkate.dll");
+    }
+    if (copy_over(from, to)) return stop_errno(prep, MOD);
+    prep->changed++;
+    return 0;
+}
+
+/* Another version of the game: ReSkate would refuse it. Only said when the ReSkate that will
+ * run is the app's or older; a newer one may work with a newer game. */
+static int right_game(Pc5ReskatePrep *prep)
+{
+    char path[PC5_PATH];
+    uint32_t stamp, ours = 0, theirs = 0;
+    int64_t size, ignored;
+    if (!pc5_format(path, sizeof(path), "%s/pc5/reskate/" MOD, prep->app)) program(path, &ours, &ignored);
+    if (!pc5_join(path, sizeof(path), prep->game, MOD)) program(path, &theirs, &ignored);
+    if (theirs > ours || pc5_join(path, sizeof(path), prep->game, "Skate.exe")) return 0;
+    if (!program(path, &stamp, &size) && stamp == GAME_STAMP) {
+        if (size == GAME_SIZE) return 0;
+        return stop(prep, "Skate.exe didn't copy all the way. Copy your ReSkate folder again, wait for the copy to "
+                          "finish, then start ReSkate 5 again.");
+    }
+    return stop(prep, "This is a different version of Skate than ReSkate needs. Steam's own copy is usually too new. ReSkate's "
+                      "launcher on a Windows PC downloads the right one: copy that folder here, then start ReSkate 5 again.");
 }
 
 /* Every "<key> <number>" in text with its number made value, into out. */
@@ -349,19 +431,14 @@ out:
 
 static int port_files(Pc5ReskatePrep *prep)
 {
-    char path[PC5_PATH], *text = NULL;
-    Pc5Buf switches = { 0 };
-    int first, memory = 1, status;
+    char path[PC5_PATH];
+    int first, memory, status;
 
     if (pc5_join(path, sizeof(path), prep->prefix, "pc5") || pc5_mkdirs(path) ||
         pc5_join(path, sizeof(path), prep->prefix, SWITCHES))
         return stop_errno(prep, "its settings folder");
     first = !pc5_exists(path);
-    if (!first && !pc5_read_file(path, &switches, 65536) && !pc5_buf_terminate(&switches)) {
-        text = (char *)switches.data;
-        memory = !strstr(text, "memory_settings = off");
-    }
-    pc5_buf_free(&switches);
+    memory = first || !switched_off(prep, "memory_settings = off");
     if ((status = settings(prep, first))) return status;
     if (first && (status = place(prep, "reskate5.txt", path, 0))) return status;
     if (pc5_join(path, sizeof(path), prep->game, LOADER)) return stop(prep, "ReSkate 5's folder path is too long.");
@@ -439,6 +516,7 @@ int pc5_reskate_step(Pc5ReskatePrep *prep, int budget_ms)
             if (pc5_join(path, sizeof(path), prep->game, "Data") || !pc5_is_dir(path))
                 return stop(prep, "Your ReSkate folder isn't all there: its Data folder is missing. Copy it again, wait for "
                                   "the copy to finish, then start ReSkate 5 again.");
+            if (right_game(prep) || update_mod(prep)) return -1;
             prep->stage = PORT_FILES;
             break;
         case PORT_FILES:
