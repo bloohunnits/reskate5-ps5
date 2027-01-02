@@ -42,3 +42,15 @@ RESKATE_LOADER_KEEP_SETS=1
 RESKATE_LOADER_LATE_NOTICE=1
 # 1: when pausing a thread or changing a page's rights fails while ReSkate patches the game at the start, it is tried again. 0: as in ReSkate.
 RESKATE_LOADER_SURE_HOOK=1
+# 1: graphics pieces the game has not drawn with yet are built when they are needed, not all during the loading screen: much quicker loading. 0: as the game does it.
+RESKATE_LOADER_LATE_SETS=1
+# 1: the pieces a PS5 needs in the city are known from the first start, so it stutters less. 0: learned as you play.
+RESKATE_LOADER_LATE_LIST=1
+# 1: ReSkate's window follows the app's resolution (controls.txt: 1080p, 1440p or 2160p), so that is the one place to change it. 0: the two WINDOW lines above.
+RESKATE_LOADER_SCREEN_SIZE=1
+# 1: ReSkate's check of the game's files uses the processor's own instructions for it: same check, quicker start. 0: as Wine does it.
+RESKATE_LOADER_FAST_SHA=1
+# How long the start picture stays once the skater is there, in ms. Less = you play sooner; more hides the last pieces popping in (1500 before).
+RESKATE_LOADER_COVER_TAIL_MS=500
+# Graphics pieces nobody has drawn with yet are built this many seconds after the loading, so they don't slow the first moments in the city (3 before).
+RESKATE_LOADER_LATE_HOLD_S=20

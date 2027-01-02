@@ -36,19 +36,43 @@ index 748f429..98e425a 100644
      static PwVideoOutPs5 video;
      static uint32_t menu[2560 * 1080], loading[1280 * 720];
      static unsigned char used[2560 * 1152];
+diff --git a/title/pc5_children.c b/title/pc5_children.c
+index 5529800..29fff05 100644
+--- a/title/pc5_children.c
++++ b/title/pc5_children.c
+@@ -1,4 +1,5 @@
+ /* SPDX-License-Identifier: GPL-3.0-or-later */
++#ifndef RESKATE_LEAN   /* ReSkate 5 has its own: pc5_reskate_small.c */
+ /* PC5: programs a game starts, each in a process of its own (pc5_children.h). */
+ #include "pc5_children.h"
+ #include "pc5_child_wire.h"
+@@ -622,3 +623,4 @@ void pc5_children_stop(const char *reason)
+     until = now_ms() + 1000;
+     while (pc5_children_running() && now_ms() < until) usleep(50000);
+ }
++#endif
 diff --git a/title/pc5_console.c b/title/pc5_console.c
-index af0e034..d09dc15 100644
+index af0e034..8143435 100644
 --- a/title/pc5_console.c
 +++ b/title/pc5_console.c
-@@ -5,6 +5,7 @@
+@@ -2,9 +2,16 @@
+ /* PC5 on the console (pc5_console.h): prospero-win's presenter, pad and
+  * keyboard, the console's clock and settings, its HTTPS, the startup sound on
+  * the controller's speaker, and closing PC5 after it updated itself. */
++#ifdef RESKATE_LEAN   /* what only the library used is dropped when linking */
++#pragma clang diagnostic ignored "-Wunused-function"
++#pragma clang diagnostic ignored "-Wunused-variable"
++#pragma clang diagnostic ignored "-Wunused-const-variable"
++#endif
  #include "pc5_console.h"
  #include "pc5_i18n.h"
  #include "pc5_home.h"
 +#include "pc5_reskate.h"
++#include "pc5_reskate_screen.h"
  #include "pc5.h"
  #include "pc5_game.h"
  #include "pc5_library.h"
-@@ -40,6 +41,8 @@
+@@ -40,6 +47,8 @@
  
  int sceSystemServiceParamGetInt(int id, int *value);
  int sceSystemServiceLoadExec(const char *path, char *const argv[]);
@@ -57,7 +81,77 @@ index af0e034..d09dc15 100644
  
  /* The console's notification (libkernel): text in the request's message. */
  typedef struct NotifyRequest {
-@@ -760,6 +763,18 @@ void pc5_console_run(const Pc5Console *config)
+@@ -543,6 +552,69 @@ static uint32_t key_of(uint16_t vk)
+     }
+ }
+ 
++#ifdef RESKATE_LEAN
++/* ReSkate 5 has no library: this only says why it can't start, until a button is pressed, and
++ * then closes the app, back to the home screen. */
++void pc5_console_run(const Pc5Console *config)
++{
++    static const PwPadKeyMap open_map[] = { { PAD_CROSS, 0x20, 0, 0, "cross" } };
++    const int widest = PW_VIDEOOUT_PS5_WIDE;
++    const size_t frame_bytes = (size_t)widest * 1080 * 4;
++    const char *body = pc5_reskate_problem();
++    char path[PC5_PATH], line[256];
++    PwPadPs5Ops pad_ops;
++    Pc5Fonts fonts;
++    uint32_t *frame, previous = ~0u;
++    int app, drawn = 0, language = -1, enter = 1;
++
++    console = config;
++    if (!body[0]) body = "Something stopped it from starting. Start it again from the home screen. If it happens again, "
++                         "restart the console, run the jailbreak again, then start ReSkate 5.";
++    snprintf(line, sizeof(line), "ReSkate 5 message: %.200s", body);
++    plain_log(line);
++    memset(&fonts, 0, sizeof(fonts));
++    snprintf(path, sizeof(path), "%s/pc5/fonts.bin", config->app);
++    if (pc5_fonts_load(&fonts, path)) plain_log("ReSkate 5 message without its fonts");
++    if (sceSystemServiceParamGetInt(PARAM_LANG, &language)) language = -1;
++    if (sceSystemServiceParamGetInt(PARAM_ENTER_BUTTON, &enter)) enter = 1;
++    snprintf(line, sizeof(line), "ReSkate 5 message language=%s",
++             pc5_reskate_screen_language(config->root, config->app, language, &fonts));
++    plain_log(line);
++    frame = mmap(NULL, frame_bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
++    video_status = pw_videoout_ps5_open(&video);
++    if (frame == MAP_FAILED || video_status != PW_OK) {
++        snprintf(line, sizeof(line), "ReSkate 5 no screen video=%s", pw_result_name(video_status));
++        plain_log(line);
++    } else {
++        pad_status = pw_pad_ps5_platform_ops(&pad_ops);
++        if (pad_status == PW_OK) pad_status = pw_pad_ps5_open(&pad, &pad_ops, open_map, 1);
++        for (;;) {
++            const int width = (int)video.width, side = (width - 1920) / 2;
++            uint32_t buttons = 0;
++            if (drawn < 3) {   /* each of the display's pictures */
++                const PwPresentView view = { (const uint8_t *)frame, (uint32_t)width, 1080, (uint32_t)width * 4,
++                                             (uint32_t)frame_bytes };
++                Pc5Canvas canvas = { frame + side, 1920, 1080, width, 0, 0, side };
++                pc5_reskate_screen_draw(&canvas, &fonts, body, enter == 0);
++                (void)pw_videoout_ps5_present(&video, &view);
++                drawn++;
++            }
++            if (pad_status == PW_OK && pw_pad_ps5_read(&pad) == PW_OK)
++                buttons = pad.core.previous_buttons & (PAD_CROSS | PAD_CIRCLE | PAD_SQUARE | PAD_TRIANGLE | PAD_OPTIONS);
++            if (buttons & ~previous) break;   /* not one held since before */
++            previous = buttons;
++            usleep(16000);
++        }
++        pw_videoout_ps5_close(&video);
++    }
++    plain_log("ReSkate 5 message closed: to the home screen");
++    app = sceSystemServiceGetAppIdOfRunningBigApp();
++    if (app > 0) (void)sceSystemServiceKillApp(app, -1, 0, 0);
++    usleep(5000000);
++    (void)sceSystemServiceLoadExec("exit", NULL);
++    for (;;) usleep(1000000);
++}
++#else
+ void pc5_console_run(const Pc5Console *config)
+ {
+     static const PwPadKeyMap open_map[] = { { PAD_CROSS, 0x20, 0, 0, "cross" } };
+@@ -760,6 +832,18 @@ void pc5_console_run(const Pc5Console *config)
              usleep(12000);
          }
          frames++;
@@ -76,11 +170,99 @@ index af0e034..d09dc15 100644
          if (now - last_report >= 30000 && drawn) {
              snprintf(line, sizeof(line), "PC5 frames=%llu drawn=%llu draw_ms_avg=%.1f screen=%s",
                       (unsigned long long)frames, (unsigned long long)drawn, (double)draw_ms / (double)drawn,
+@@ -770,3 +854,4 @@ void pc5_console_run(const Pc5Console *config)
+         }
+     }
+ }
++#endif
+diff --git a/title/pc5_game.c b/title/pc5_game.c
+index 30c91b9..929674d 100644
+--- a/title/pc5_game.c
++++ b/title/pc5_game.c
+@@ -1,5 +1,10 @@
+ /* SPDX-License-Identifier: GPL-3.0-or-later */
+ /* PC5 in a game's process (pc5_game.h). */
++#ifdef RESKATE_LEAN   /* what only PC5's own start used is dropped when linking */
++#pragma GCC diagnostic ignored "-Wunused-function"
++#pragma GCC diagnostic ignored "-Wunused-const-variable"
++#pragma GCC diagnostic ignored "-Wunused-variable"
++#endif
+ #include "pc5_game.h"
+ #include "pc5_logs.h"
+ #include "pc5_cab.h"
+@@ -2714,6 +2719,9 @@ static void redist_path(const char *root, const char *prefix, char *path, size_t
+     pc5_buf_free(&text);
+ }
+ 
++#ifdef RESKATE_LEAN
++#include "pc5_reskate_begin.h"
++#else
+ void pc5_game_begin(Pc5GameSession *game, const Pc5GameOps *ops, const char *root, const char *app,
+                     const char *prefix, const char *title)
+ {
+@@ -3184,6 +3192,8 @@ void pc5_game_begin(Pc5GameSession *game, const Pc5GameOps *ops, const char *roo
+         surround == 2 ? 8 : surround == 1 ? 6 : 2, direct_syscalls, steam_online);
+ }
+ 
++#endif
++
+ /* PC5's language from the app's folder: code as PC5 passed it. */
+ static void use_language(const char *app, const char *code)
+ {
+@@ -3709,7 +3719,9 @@ void pc5_game_end(Pc5GameSession *game, int pad)
+     Pc5Trigger off = { .mode = PC5_TRIGGER_OFF };
+ #ifdef PW_PC5
+     if (game->steam_online) {
++#ifndef RESKATE_LEAN
+         pc5_steam_online_stop(game->steam_online);
++#endif
+         game->steam_online = NULL;
+     }
+ #endif
+diff --git a/title/pc5_library.c b/title/pc5_library.c
+index c5ff291..6587616 100644
+--- a/title/pc5_library.c
++++ b/title/pc5_library.c
+@@ -1,5 +1,10 @@
+ /* SPDX-License-Identifier: GPL-3.0-or-later */
+ /* PC5: the games, installing and uninstalling (pc5_library.h). */
++#ifdef RESKATE_LEAN   /* what only PC5's own start used is dropped when linking */
++#pragma GCC diagnostic ignored "-Wunused-function"
++#pragma GCC diagnostic ignored "-Wunused-const-variable"
++#pragma GCC diagnostic ignored "-Wunused-variable"
++#endif
+ #include "pc5_library.h"
+ #include "pc5_i18n.h"
+ #include "pc5_cover.h"
+diff --git a/title/pc5_logs.c b/title/pc5_logs.c
+index 40bbafd..ca16e82 100644
+--- a/title/pc5_logs.c
++++ b/title/pc5_logs.c
+@@ -1456,6 +1456,9 @@ typedef struct KmsgRun {
+     void (*log)(const char *line);
+ } KmsgRun;
+ 
++#ifdef RESKATE_LEAN
++static void kmsg_after_end(const char *logs, int session);
++#endif
+ static void *kmsg_main(void *arg)
+ {
+     KmsgRun *run = arg;
+@@ -1472,6 +1475,9 @@ static void *kmsg_main(void *arg)
+             }
+             if (fresh) break;
+         } else {
++#ifdef RESKATE_LEAN   /* pc5_logs_tidy does not run here: keep what the console said after the last session ended (why it was closed) */
++            if (fresh) kmsg_after_end(run->logs, (run->session + SESSIONS - 1) % SESSIONS);
++#endif
+             if (pc5_kmsg_record(run->logs, run->session, fresh, &now, NULL) && fresh) break;
+             if (fresh && run->log) {
+                 char line[96];
 diff --git a/title/pc5_matrix.c b/title/pc5_matrix.c
-index 7cb2568..81c1201 100644
+index 7cb2568..1563c6a 100644
 --- a/title/pc5_matrix.c
 +++ b/title/pc5_matrix.c
-@@ -12,16 +12,16 @@
+@@ -12,19 +12,20 @@
  #include <unistd.h>
  #include <string.h>
  
@@ -101,7 +283,11 @@ index 7cb2568..81c1201 100644
      char words[96];        /* "LAUNCHING GAME", in the player's language */
      uint64_t steps;
      int no_fade;           /* shown at once: PC5 showed it before */
-@@ -56,7 +56,9 @@ static Pc5Matrix *matrix_new(void)
++    int whole;             /* ReSkate 5: the frame has the whole picture, so only its moving corner is drawn again */
+ };
+ 
+ /* The picture as the frame's size; NULL when it can't be read. */
+@@ -56,7 +57,9 @@ static Pc5Matrix *matrix_new(void)
      m->picture = load_picture();
      /* TRANSLATORS: over the loading screen's spinning circle while a game starts, shown in capitals
       * where the language has them. */
@@ -112,7 +298,7 @@ index 7cb2568..81c1201 100644
      return m;
  }
  
-@@ -85,7 +87,7 @@ void pc5_matrix_at_once(Pc5Matrix *m)
+@@ -85,7 +88,7 @@ void pc5_matrix_at_once(Pc5Matrix *m)
      if (m) m->no_fade = 1;
  }
  
@@ -121,7 +307,27 @@ index 7cb2568..81c1201 100644
  static int fill_frame(const Pc5Image *image, Pc5Image *fitted)
  {
      Pc5Image cut = { 0 };
-@@ -227,24 +229,14 @@ const uint32_t *pc5_matrix_step(Pc5Matrix *m)
+@@ -117,6 +120,7 @@ int pc5_matrix_picture(Pc5Matrix *m, const char *path)
+     if (!pc5_image_decode(bytes.data, bytes.len, &image) && !fill_frame(&image, &fitted)) {
+         pc5_free(m->picture);
+         m->picture = fitted.px;   /* kept */
++        m->whole = 0;
+         status = 0;
+     }
+     pc5_image_free(&image);
+@@ -210,7 +214,10 @@ const uint32_t *pc5_matrix_step(Pc5Matrix *m)
+     Pc5Canvas c = { m->px, PC5_MATRIX_WIDTH, PC5_MATRIX_HEIGHT, PC5_MATRIX_WIDTH, 0, 0, 0 };
+     const float seconds = (float)(m->steps * PC5_MATRIX_STEP_MS) / 1000.0f;
+ 
+-    if (m->picture) {
++    if (m->picture && m->whole) {
++        for (int y = PC5_MATRIX_HEIGHT - 160; y < PC5_MATRIX_HEIGHT; y++)   /* the circle and the words, in any length they have */
++            memcpy(m->px + (size_t)y * PC5_MATRIX_WIDTH, m->picture + (size_t)y * PC5_MATRIX_WIDTH, PC5_MATRIX_WIDTH * 4);
++    } else if (m->picture) {
+         memcpy(m->px, m->picture, n * 4);
+     } else {
+         for (int y = 0; y < PC5_MATRIX_HEIGHT; y++) {
+@@ -227,24 +234,15 @@ const uint32_t *pc5_matrix_step(Pc5Matrix *m)
              m->px[i] = 0xff000000u | ((((p >> 16) & 255) * k) >> 8) << 16 | ((((p >> 8) & 255) * k) >> 8) << 8 | (((p & 255) * k) >> 8);
          }
      }
@@ -135,6 +341,7 @@ index 7cb2568..81c1201 100644
 -            m->px[(size_t)y * PC5_MATRIX_WIDTH + x] = 0xff000000u | ((((p >> 16) & 255) * k) >> 8) << 16 |
 -                                                      ((((p >> 8) & 255) * k) >> 8) << 8 | (((p & 255) * k) >> 8);
 -        }
++    m->whole = m->picture && shown >= 1.0f;
      int alpha = (int)(shown * 255.0f);
 -    if (m->fonts->atlas)
 +    if (m->fonts->atlas && m->steps * PC5_MATRIX_STEP_MS >= LONG_MS)
@@ -181,10 +388,21 @@ index a67e77c..92616e5 100644
  /* Draws the next step; the frame stays valid until the next call. */
  const uint32_t *pc5_matrix_step(Pc5Matrix *matrix);
 diff --git a/title/pc5_tile.c b/title/pc5_tile.c
-index 8c6fe9e..2348edf 100644
+index 8c6fe9e..0b0526c 100644
 --- a/title/pc5_tile.c
 +++ b/title/pc5_tile.c
-@@ -19,7 +19,7 @@
+@@ -1,5 +1,10 @@
+ /* SPDX-License-Identifier: GPL-3.0-or-later */
+ /* PC5: a home screen tile that is an app of its own (pc5_tile.h). */
++#ifdef RESKATE_LEAN   /* what only PC5's own start used is dropped when linking */
++#pragma GCC diagnostic ignored "-Wunused-function"
++#pragma GCC diagnostic ignored "-Wunused-const-variable"
++#pragma GCC diagnostic ignored "-Wunused-variable"
++#endif
+ #include "pc5_tile.h"
+ #include "pc5_controls.h"
+ #include "pc5_msi.h"
+@@ -19,7 +24,7 @@
  #include <sys/stat.h>
  #include <unistd.h>
  
@@ -193,7 +411,15 @@ index 8c6fe9e..2348edf 100644
  
  /* A profile id as prospero-win takes one: a lower-case letter or digit, then
   * those, '-' and '_'. */
-@@ -673,6 +673,18 @@ int pc5_tile_prepare_step(Pc5TilePrep *prep, int budget_ms)
+@@ -606,6 +611,7 @@ int pc5_tile_refresh(const char *tiles, const char *pc5, const char *library_roo
+     return refreshed;
+ }
+ 
++#ifndef RESKATE_LEAN   /* ReSkate 5 has its own: pc5_reskate_start.c */
+ /* ---- readying a tile's game ------------------------------------------------------- */
+ 
+ void pc5_tile_prepare_begin(Pc5TilePrep *prep, const char *root, const char *app, const char *id)
+@@ -673,6 +679,18 @@ int pc5_tile_prepare_step(Pc5TilePrep *prep, int budget_ms)
              if (pc5_recover_step(prep->root, &prep->remove, budget_ms)) return 0;
              pc5_remove_end(&prep->remove);
              prep->stage = STAGE_FIND;
@@ -212,12 +438,13 @@ index 8c6fe9e..2348edf 100644
              break;
          case STAGE_FIND:
              if (find(prep)) return -1;
-@@ -729,4 +741,5 @@ void pc5_tile_prepare_end(Pc5TilePrep *prep)
+@@ -729,4 +747,6 @@ void pc5_tile_prepare_end(Pc5TilePrep *prep)
  {
      pc5_remove_end(&prep->remove);
      pc5_runtime_end(&prep->runtime);
 +    pc5_reskate_end(&prep->reskate);
  }
++#endif
 diff --git a/title/pc5_tile.h b/title/pc5_tile.h
 index 390a46f..962e10b 100644
 --- a/title/pc5_tile.h

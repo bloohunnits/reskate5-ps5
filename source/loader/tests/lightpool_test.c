@@ -3,7 +3,7 @@
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
-#include "../lightpool.h"
+#include "../../lightpool.h"
 int wmain(int c, wchar_t **v) {
     if (c < 3) return 2;
     HMODULE m = LoadLibraryExW(v[1], NULL, DONT_RESOLVE_DLL_REFERENCES), o = LoadLibraryExW(v[2], NULL, DONT_RESOLVE_DLL_REFERENCES);

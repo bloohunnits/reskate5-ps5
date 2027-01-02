@@ -3,7 +3,7 @@
 #include <stdarg.h>
 static char said[2000]; static void say(const char *f, ...) { va_list a; va_start(a, f); vsnprintf(said, sizeof said, f, a); va_end(a); puts(said); }
 static int replace_import(HMODULE m, const char *n, void *w) { (void)m; (void)n; (void)w; return 1; }
-#include "../tryagain.h"
+#include "../../tryagain.h"
 static WCHAR d[400], f[500]; static int bad;
 #define T(x) do { int k_ = !!(x); bad += !k_; printf("%s %s\n", k_ ? "ok  " : "FAIL", #x); } while (0)
 static DWORD WINAPI later(void *x) { Sleep(300); if (x) CloseHandle(x); else CreateDirectoryW(d, NULL); return 0; }

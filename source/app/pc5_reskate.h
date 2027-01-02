@@ -30,6 +30,8 @@ void pc5_reskate_end(Pc5ReskatePrep *prep);
 int pc5_reskate_cover(const char *root);
 /* Why the last start of this process couldn't go on, or "". */
 const char *pc5_reskate_problem(void);
+/* The same for a later step's reason, when there is none yet. */
+void pc5_reskate_note(const char *text);
 /* This process was started as ReSkate 5: a message's end closes the app, not opens PC5's library. */
 int pc5_reskate_active(void);
 /* The player closed the message; and whether they have (pc5_console.c then ends the app). */

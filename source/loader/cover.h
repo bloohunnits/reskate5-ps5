@@ -115,6 +115,7 @@ static void cv_present(IDXGISwapChain3 *s) {                       /* before eac
 static void cv_queue(IUnknown *q) { ID3D12CommandQueue *c = NULL; if (cv_on && q && SUCCEEDED(q->lpVtbl->QueryInterface(q, &IID_ID3D12CommandQueue, (void **)&c))) { ID3D12CommandQueue *o = cv_q; cv_q = c; if (o) ID3D12CommandQueue_Release(o); } }
 
 /* ReSkate's log, read as it grows, from where this start began. */
+static int number_from(const wchar_t *name);
 static int cv_found(const char *text, DWORD n, const char *what) { DWORD k = (DWORD)strlen(what); for (DWORD i = 0; i + k <= n; i++) if (!memcmp(text + i, what, k)) return 1; return 0; }
 static DWORD WINAPI cv_watch(void *from) {
     LARGE_INTEGER at; at.QuadPart = (LONGLONG)(ULONG_PTR)from; static char b[65536 + 64]; DWORD keep = 0; ULONGLONG t0 = 0;
@@ -129,7 +130,7 @@ static DWORD WINAPI cv_watch(void *from) {
         if (GetFileSizeEx(f, &z) && z.QuadPart < at.QuadPart) { at.QuadPart = 0; keep = 0; }
         if (SetFilePointerEx(f, at, NULL, FILE_BEGIN) && ReadFile(f, b + keep, 65536, &n, NULL) && n) {
             at.QuadPart += n; n += keep;
-            if (cv_found(b, n, "Local skater entity available")) { CloseHandle(f); Sleep(1500); cv_end("the skater is there"); break; }
+            if (cv_found(b, n, "Local skater entity available")) { CloseHandle(f); int tail = number_from(L"RESKATE_LOADER_COVER_TAIL_MS"); Sleep(tail >= 0 && tail <= 10000 ? (DWORD)tail : 500); cv_end("the skater is there"); break; }
             keep = n < 63 ? n : 63; memmove(b, b + n - keep, keep);
         }
         CloseHandle(f);

@@ -4,7 +4,7 @@
 
 ReSkate 5 runs [ReSkate](https://thunderstore.io/c/reskate/), the offline mod of EA's skate., on a jailbroken PS5 as its own home screen app.
 
-- **About 60 FPS at 2560x1440.** An [earlier experimental PS5 build of ReSkate](https://github.com/Xnos666/ReSkate-PS5) lists about 30 FPS (its README, read on 1 January 2027).
+- **About 60 FPS at 2560x1440, or 4K with FSR.** Pick 1080p, 1440p or 4K in ReSkate's own menu. An [earlier experimental PS5 build of ReSkate](https://github.com/Xnos666/ReSkate-PS5) lists about 30 FPS (its README, read on 1 January 2027).
 - **Tuned for the PS5.** Low input delay, steady picture pacing, map changes in 6 to 7 seconds instead of about 31, and memory savings that leave room for large mods. Each has its own switch.
 - **Plugged into ReSkate's community.** It runs ReSkate itself, so it uses the mods the community already makes: maps, characters, physics and cameras, straight from ReSkate's in-game Mod Manager. Nothing is rebuilt or converted for the PS5.
 
@@ -12,9 +12,9 @@ ReSkate 5 runs [ReSkate](https://thunderstore.io/c/reskate/), the offline mod of
 
 This is not a recompilation. skate. is a closed Windows program, so it runs through a Windows layer inside the app.
 
-> **Use the newest version.** 0.4.0 puts mods together much faster, shows one picture from the tile until you skate, and changes maps quicker. Since 0.3.0 the app carries ReSkate itself and updates an older copy for you. You only copy your ReSkate folder and start the app: no PC5, no installer. Version 0.1.0 needed the game added through PC5 first, and stopped with "It isn't in PC5 any more" without it.
+> **Use the newest version.** 0.5.0 adds the resolution choice to the menu, fixes a crash while loading, starts quicker and is smaller. Version 0.1.0 needed the game added through PC5 first, and stopped with "It isn't in PC5 any more" without it.
 
-> Everything below was measured on **one PS5, firmware 14.42, ReSkate 20261215**, on 31 December 2026 and 1 January 2027. Nobody else has run it yet. Read "Not tested" before you rely on it.
+> Everything below was measured on **one PS5, firmware 14.42, ReSkate 20261215**, from 31 December 2026 to 2 January 2027. Nobody else has run it yet. Read "Not tested" before you rely on it.
 
 ## What works
 
@@ -27,6 +27,8 @@ This is not a recompilation. skate. is a closed Windows program, so it runs thro
 | Updating an older ReSkate (0.3.0) | 2.1.1 became 20261215 at the start, the old file was kept, the city loaded on that same start | One game with one mod, in a separate test app |
 | Updating the app itself to 0.3.0 | Settings, mod list and game data unchanged, city at 59.9 FPS with a large mod set | One start, standing still |
 | Resolution | True 2560x1440, shown on a 4K TV | The app's own log of the picture size |
+| 4K output, FSR Balanced (0.5.0 work) | About 60 FPS, mostly 59.9. The game draws smaller and FSR enlarges it. The first 20 seconds in the city were about 56, and there was one freeze of a third of a second | One session of 30 minutes, skating, stock city with mods |
+| 4K output, FSR Quality | 58.7 to 59.3 FPS, so Balanced is the one to use | One short run |
 | Speed, stock city, no mods | 59.9 FPS | 15 minutes of skating |
 | Speed, 12 mods | 59.87 to 59.92 FPS, 0 to 5 repeated pictures a minute | 20 minutes, skating |
 | Speed, a mid-size custom map | 59.65 FPS, about 17 repeated pictures a minute | About 2 minutes, skating |
@@ -41,11 +43,13 @@ This is not a recompilation. skate. is a closed Windows program, so it runs thro
 | Faster map changes, more map memory, later message (0.4.0) | Skate 1, 2 and 1 again loaded after 6.0, 6.5 and 6.7 seconds, was about 31. Model memory in Skate 1 went from 1234 to 1670 MB | One start with 33 mods. The first load after starting the app still takes about 30 seconds. About 60 FPS standing in Skate 1; Skate 2 was loaded, not played |
 | Costume mods | Loaded; wearing them was not inspected closely | |
 | Controller | Works | Played |
-| Saves | Kept across about ten restarts | |
+| Saves | Kept across many restarts and app updates | |
+| Start to skater on screen (0.5.0) | 28 to 31 seconds with the game's shaders already made | Three starts, with mods |
 
 ## What is rough
 
 - **The largest custom maps can show missing parts.** ReSkate gives a map's models only part of the free memory. 0.4.0 works that out from what is really free: on paper Skate 1 goes from 1.2 to 1.7 GB for 1.4 GB of models, and Skate 2 from 1.3 to 1.8 GB for 1.8 GB. Going straight from one big map to another leaves less.
+- **Input delay drifts.** The time a picture waits climbs slowly and drops back, at 1440p and at 4K alike (about 12 to 40 ms by the app's own log). Not solved yet.
 - **The first map after a start takes about 25 seconds to build its shaders.** The picture stays up meanwhile.
 - **The first start after the set of mods changes takes longer.** 33 mods took about a minute.
 - **Menus stutter.** Browsing ReSkate's menus gave late frames up to 69 ms. Skating did not.
@@ -56,6 +60,8 @@ This is not a recompilation. skate. is a closed Windows program, so it runs thro
 
 ## Not tested
 
+- **The resolution page on a PS5.** The page was tested on a computer in ReSkate's own plugin engine, and so was the change at the next start. Nobody has looked at it in the running game yet. The 1440p and 4K sizes themselves were played on the PS5; 1080p was not.
+- **0.5.0 for a brand-new player on a PS5.** That was done with 0.4.0. 0.5.0's first start passed the same checks on a computer only. If it gives you trouble, [0.4.0](https://github.com/bloohunnits/reskate5-ps5/releases/tag/v0.4.0) is still there.
 - **A second console.** A separate test app with its own empty folder stood in for a PS5 that never had PC5. Everything ran on one PS5.
 - **A complete upload of the whole game followed by a first start.** See the table above for what was run.
 - **Closing the "game isn't on the console" message.** It should close the app; only built, not run on a PS5.
@@ -117,6 +123,16 @@ Update the app, then start it. You do not copy the game again. The app puts its 
 - Custom maps are picked in the ReSkate menu under MODS. One map is loaded at a time.
 - To switch a mod off without the game, set `"enabled": false` for it in `Mods/mods.json`.
 
+## Resolution
+
+1. In the ReSkate menu, open PLUGINS, then **ReSkate 5**. The first time, ReSkate asks whether this plugin may run, as it does for every plugin. It can only show its page and keep your choice.
+2. Pick **1080p, 1440p or 4K**.
+3. Wait a few seconds, close ReSkate 5 and start it again. The new size is used from that start.
+
+For 4K, set FSR to Balanced in the game's graphics settings. For 1080p and 1440p, Native is the sharpest.
+
+You can still set it by hand: `resolution = 1080p`, `1440p` or `2160p` in `/data/prospero-win/prefixes/reskate/pc5/controls.txt`. The newest change wins. To leave the page out, add `resolution_menu = off` to `reskate5.txt` in the same folder.
+
 ## Settings
 
 `reskate-loader.txt` in the game folder on the PS5 holds this port's switches, one per line. Each can be turned off. Add a line for one that isn't in your file.
@@ -131,6 +147,11 @@ Update the app, then start it. You do not copy the game again. The app puts its 
 | `RESKATE_LOADER_RUN_AGAIN` | Carries on when the PS5 refuses to run a small piece of code ReSkate just made. Without it, the first start after a ReSkate update crashed | 1 (on) |
 | `RESKATE_LOADER_SCREEN_SLOT` | Keeps the game on the full 1440p screen | 14 |
 | `RESKATE_LOADER_KEEP_SETS` | Keeps the game's 25,000 shader sets between maps, so a map change doesn't build them again | 1 (on) |
+| `RESKATE_LOADER_LATE_SETS`, `RESKATE_LOADER_LATE_LIST` | Graphics pieces are built when they are needed, not all while loading | 1 (on) |
+| `RESKATE_LOADER_LATE_HOLD_S` | Seconds after loading before the rest is built quietly | 20 |
+| `RESKATE_LOADER_SCREEN_SIZE` | The game's window follows the resolution you picked | 1 (on) |
+| `RESKATE_LOADER_FAST_SHA` | Quicker check of the game's files at the start | 1 (on) |
+| `RESKATE_LOADER_COVER_TAIL_MS` | How long the start picture stays once the skater is there | 500 |
 | `RESKATE_LOADER_MAP_ROOM` | Gives big maps the video memory that is really free | 1 (on) |
 | `RESKATE_LOADER_LATE_NOTICE` | The "This map is not loading" message waits 3 minutes, not 30 seconds. Big maps and a first start need longer and then work | 1 (on) |
 | `RESKATE_LOADER_LINKS` | Mods are linked, not copied, when they are put together. To go back to 0, delete `Mods/.reskate` once | 1 (on) |
@@ -140,12 +161,12 @@ Update the app, then start it. You do not copy the game again. The app puts its 
 | `RESKATE_LOADER_MENU_SCAN_S` | The open menu reads the mod folders every so many seconds (ReSkate: 1.5) | 4 |
 | `RESKATE_LOADER_STATS` | Writes frame statistics to `logs/pace.txt` every N seconds | 60 |
 
-Screen size and the video memory told to the game are in `pc5/controls.txt` beside the Windows folders (`resolution = 1440p`, `video_memory = 5gb`). The app adds both when they are missing.
+The resolution (see above) and the video memory told to the game are in `pc5/controls.txt` beside the Windows folders (`resolution = 1440p`, `video_memory = 5gb`). The app adds both when they are missing.
 
 ## How it is built
 
-- **The app** is PC5 2.7.5 under its own title, without the parts this game does not use. It starts one game. A small start-up step (`source/app`) sets everything up, and only its messages use a PC5 screen. Its sources are listed in `SOURCES.txt` inside the app.
-- **The loader** (`source/loader`, about 1100 lines of C, without its measuring tools) is a small DLL the game loads at start. It reads `reskate-loader.txt`, applies the memory savings, and paces the picture. Build it with `source/loader/build.sh` (needs mingw-w64).
+- **The app** is PC5 2.7.5 under its own title, without PC5's game library, stores, installers and menus: this port has its own start program and message screen (`source/app`). It starts one game. Its sources are listed in `SOURCES.txt` inside the app.
+- **The loader** (`source/loader`, in C) is a small DLL the game loads at start. It reads `reskate-loader.txt`, applies the memory savings, and paces the picture. Build it with `source/loader/build.sh` (needs mingw-w64).
 - **The start-up step** also writes three memory sizes into your own copy of two of the game's settings scripts. No game file is shipped.
 
 ## Credits and licences

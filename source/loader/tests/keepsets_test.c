@@ -4,9 +4,10 @@
 #include <stdarg.h>
 #include <string.h>
 static char said[2048]; static void say(const char *f, ...) { va_list a; va_start(a, f); size_t k = strlen(said); vsnprintf(said + k, sizeof said - k - 2, f, a); va_end(a); strcat(said, "\n"); }
-#include "../pace.h"
-#include "../cover.h"
-#include "../keepsets.h"
+#include "../../pace.h"
+#include "../../cover.h"
+#include "../../keepsets.h"
+static int number_from(const wchar_t *n) { (void)n; return -1; }
 static int replace_import(HMODULE m, const char *n, void *w) { (void)m; (void)n; (void)w; return 1; }
 static int bad;
 #define T(x) do { int k_ = !!(x); bad += !k_; if (!k_ || loud) printf("%s %s\n", k_ ? "ok  " : "FAIL", #x); } while (0)

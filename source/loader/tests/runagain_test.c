@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 static void say(const char *f, ...) { (void)f; }
-#include "../runagain.h"
+#include "../../runagain.h"
 static LONG fire(void *at, DWORD code, ULONG_PTR kind, DWORD64 *rip) { EXCEPTION_RECORD r = {0}; CONTEXT c; memset(&c,0,sizeof c); EXCEPTION_POINTERS e = {&r,&c};
   r.ExceptionCode = code; r.NumberParameters = 2; r.ExceptionInformation[0] = kind; r.ExceptionInformation[1] = (ULONG_PTR)at; c.Rip = (ULONG_PTR)at; LONG v = run_again(&e); *rip = c.Rip; return v; }
 int main(void) { DWORD o; DWORD64 ip; MEMORY_BASIC_INFORMATION m; int bad = 0;

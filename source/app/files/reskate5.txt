@@ -13,3 +13,6 @@ check_game_files = on
 # normally fetches. The app gets it once from ReSkate's own page when it is missing. Put off
 # to never use the network. Without it no skater appears.
 fetch_game_cache = on
+# ReSkate's menu gets a page named ReSkate 5 (under Plugins) to pick the output resolution.
+# Put off to leave the page out and set the resolution in controls.txt yourself.
+resolution_menu = on

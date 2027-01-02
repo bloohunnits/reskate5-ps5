@@ -14,6 +14,7 @@
 #include "pc5_library.h"
 #include "pc5_i18n.h"
 #include "pc5_reskate_files.h"
+#include "pc5_reskate_start.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -53,6 +54,7 @@ static char problem[PC5_ERROR];
 static int active, left;
 
 const char *pc5_reskate_problem(void) { return problem; }
+void pc5_reskate_note(const char *text) { if (active && !problem[0]) pc5_copy(problem, sizeof(problem), text); }
 int pc5_reskate_active(void) { return active; }
 void pc5_reskate_leave(void) { left = 1; }
 int pc5_reskate_left(void) { return left; }
@@ -515,6 +517,7 @@ out:
 }
 
 #include "pc5_reskate_cache.h"
+#include "pc5_reskate_size.h"
 
 static int port_files(Pc5ReskatePrep *prep)
 {
@@ -537,6 +540,7 @@ static int port_files(Pc5ReskatePrep *prep)
     /* Skate.exe looks for this file: without it the city draws and stays on "Loading...". It comes with the game. */
     if (pc5_join(path, sizeof(path), prep->game, "steam.txt")) return stop(prep, "ReSkate 5's folder path is too long.");
     if (!pc5_exists(path) && pc5_write_file(path, "steam.txt\r\n", 11)) return stop_errno(prep, "steam.txt");
+    menu_size(prep);
     return memory ? memory_settings(prep) : 0;
 }
 
@@ -561,7 +565,11 @@ static int notes(Pc5ReskatePrep *prep)
     if (pc5_format(path, sizeof(path), "%s/profiles", prep->root) || pc5_mkdirs(path)) return stop_errno(prep, "its profile");
     if (pc5_format(path, sizeof(path), "%s/profiles/" PC5_RESKATE_ID ".profile", prep->root)) return stop_errno(prep, "its profile");
     if (!pc5_is_file(path)) {
+#ifdef RESKATE_LEAN
+        if (pc5_reskate_profile_usual(prep->root, error, sizeof(error))) return stop(prep, error);
+#else
         if (pc5_profile_refresh(prep->root, PC5_RESKATE_ID, error, sizeof(error))) return stop(prep, error);
+#endif
         prep->changed++;
     }
     return 0;

@@ -5,7 +5,7 @@
  * Off: RESKATE_LOADER_KEEP_SETS=0. Included after pace.h. */
 #define KS_SLOTS 131072                 /* a power of two */
 #define KS_MOST 90000
-struct ks_key { ULONG64 a, b; };
+struct ks_key { ULONG64 a, b, same; int whole; };   /* same: the sum without addresses, good in the next session too; whole: a drawing set, which late.h may build later */
 static struct { struct ks_key k; ID3D12PipelineState *p; } *ks_tab; static SRWLOCK ks_lock = SRWLOCK_INIT; static int ks_on; static LONG ks_n; static volatile LONG ks_full;
 static volatile LONG ks_asked, ks_again, ks_us; static volatile LONG64 ks_last;
 static HRESULT (STDMETHODCALLTYPE *ks_make)(ID3D12Device *, const D3D12_GRAPHICS_PIPELINE_STATE_DESC *, REFIID, void **);
@@ -29,25 +29,25 @@ static void ks_depth(struct ks_key *k, const D3D12_DEPTH_STENCIL_DESC *s) { UINT
 static void ks_input(struct ks_key *k, const D3D12_INPUT_LAYOUT_DESC *l) { ks_num(k, l->NumElements);
     for (UINT i = 0; i < l->NumElements; i++) { const D3D12_INPUT_ELEMENT_DESC *e = l->pInputElementDescs + i; ks_text(k, e->SemanticName); UINT v[] = {e->SemanticIndex, e->Format, e->InputSlot, e->AlignedByteOffset, e->InputSlotClass, e->InstanceDataStepRate}; ks_sum(k, v, sizeof v); } }
 static struct ks_key ks_of(ID3D12Device *d, const D3D12_GRAPHICS_PIPELINE_STATE_DESC *q) {     /* field by field: the gaps between fields hold rubbish */
-    struct ks_key k = {0x1234567, 0x89abcdef};
-    ks_num(&k, (ULONG_PTR)d); ks_num(&k, (ULONG_PTR)q->pRootSignature); ks_code(&k, &q->VS); ks_code(&k, &q->PS); ks_code(&k, &q->DS); ks_code(&k, &q->HS); ks_code(&k, &q->GS);
+    struct ks_key k = {.a = 0x1234567, .b = 0x89abcdef};
+    ks_code(&k, &q->VS); ks_code(&k, &q->PS); ks_code(&k, &q->DS); ks_code(&k, &q->HS); ks_code(&k, &q->GS);
     ks_so(&k, &q->StreamOutput); ks_blend(&k, &q->BlendState);
     ks_num(&k, q->SampleMask); ks_sum(&k, &q->RasterizerState, sizeof q->RasterizerState);      /* eleven 4-byte fields, no gaps */
     ks_depth(&k, &q->DepthStencilState); ks_input(&k, &q->InputLayout);
     { UINT v[] = {q->IBStripCutValue, q->PrimitiveTopologyType, q->NumRenderTargets, q->DSVFormat, q->SampleDesc.Count, q->SampleDesc.Quality, q->NodeMask, q->Flags}; ks_sum(&k, v, sizeof v); }
     ks_sum(&k, q->RTVFormats, sizeof q->RTVFormats);
-    return k;
+    k.same = k.a; k.whole = 1; ks_num(&k, (ULONG_PTR)d); ks_num(&k, (ULONG_PTR)q->pRootSignature); return k;
 }
 /* A list of parts: each a 4-byte kind, then its data at the data's own alignment, the whole rounded up to 8. 0 when a part is unknown, or there is
  * no root signature: then the request is left alone. Part kinds are d3d12.h's numbers. */
 static int ks_list(ID3D12Device *d, const D3D12_PIPELINE_STATE_STREAM_DESC *q, struct ks_key *out, ID3D12RootSignature **root) {
-    struct ks_key k = {0x7654321, 0xfedcba98}; const BYTE *p = q->pPipelineStateSubobjectStream; SIZE_T at = 0, n = q->SizeInBytes; *root = NULL; if (!p) return 0; ks_num(&k, (ULONG_PTR)d);
+    struct ks_key k = {.a = 0x7654321, .b = 0xfedcba98}; const BYTE *p = q->pPipelineStateSubobjectStream; SIZE_T at = 0, n = q->SizeInBytes; *root = NULL; if (!p) return 0; int whole = 1;
 #define KS_PART(T) const T *x = (const T *)(p + at + (_Alignof(T) > 4 ? 8 : 4)); SIZE_T size = ((_Alignof(T) > 4 ? 8 : 4) + sizeof(T) + 7) & ~(SIZE_T)7; if (at + size > n) return 0; at += size
 #define KS_PLAIN(T) { KS_PART(T); ks_sum(&k, x, sizeof *x); break; }
     while (at + 8 <= n) { UINT kind = *(const UINT *)(p + at); ks_num(&k, 0x5000 + kind);
         switch (kind) {
-        case 0: { typedef ID3D12RootSignature *R; KS_PART(R); *root = *x; ks_num(&k, (ULONG_PTR)*x); break; }
-        case 1: case 2: case 3: case 4: case 5: case 6: case 24: case 25: { KS_PART(D3D12_SHADER_BYTECODE); ks_code(&k, x); break; }
+        case 0: { typedef ID3D12RootSignature *R; KS_PART(R); *root = *x; break; }
+        case 1: case 2: case 3: case 4: case 5: case 6: case 24: case 25: { KS_PART(D3D12_SHADER_BYTECODE); ks_code(&k, x); if (kind == 6 && x->pShaderBytecode && x->BytecodeLength) whole = 0; break; }   /* the PS5 is asked with every kind of shader in the list, most of them empty */
         case 7: { KS_PART(D3D12_STREAM_OUTPUT_DESC); ks_so(&k, x); break; }
         case 8: { KS_PART(D3D12_BLEND_DESC); ks_blend(&k, x); break; }
         case 9: case 13: case 14: case 16: case 18: case 20: KS_PLAIN(UINT)
@@ -61,16 +61,29 @@ static int ks_list(ID3D12Device *d, const D3D12_PIPELINE_STATE_STREAM_DESC *q, s
         case 22: { KS_PART(D3D12_VIEW_INSTANCING_DESC); ks_num(&k, x->ViewInstanceCount); ks_num(&k, x->Flags); if (x->ViewInstanceCount) ks_sum(&k, x->pViewInstanceLocations, x->ViewInstanceCount * sizeof *x->pViewInstanceLocations); break; }
         default: return 0;                                                      /* newer kinds */
         } }
-    *out = k; return at == n && *root != NULL;
+    k.same = k.a; k.whole = whole; ks_num(&k, (ULONG_PTR)d); ks_num(&k, (ULONG_PTR)*root); *out = k; return at == n && *root != NULL;
 }
 static ID3D12PipelineState *ks_find(struct ks_key k, int *slot) { int i = (int)(k.a & (KS_SLOTS - 1)); for (; ks_tab[i].p; i = (i + 1) & (KS_SLOTS - 1)) if (ks_tab[i].k.a == k.a && ks_tab[i].k.b == k.b) return ks_tab[i].p; *slot = i; return NULL; }
 static HRESULT (STDMETHODCALLTYPE *ks_make2)(ID3D12Device2 *, const D3D12_PIPELINE_STATE_STREAM_DESC *, REFIID, void **); static volatile LONG ks_odd;
+#include "late.h"
+#ifdef SHARE
+#include "setgate.h"
+#endif
 static HRESULT ks_give(ID3D12Device *d, const D3D12_GRAPHICS_PIPELINE_STATE_DESC *q, const D3D12_PIPELINE_STATE_STREAM_DESC *l, struct ks_key k, ID3D12RootSignature *root, double t, REFIID iid, void **out) {
     int slot = 0; ID3D12PipelineState *p; HRESULT r; InterlockedIncrement(&ks_asked);
     AcquireSRWLockShared(&ks_lock); p = ks_find(k, &slot); ReleaseSRWLockShared(&ks_lock);      /* never let go once kept, so p stays good */
     if (p) { InterlockedIncrement(&ks_again); r = ID3D12PipelineState_QueryInterface(p, iid, out); }
     else {
-        r = q ? ks_make(d, q, iid, out) : ks_make2((ID3D12Device2 *)d, l, iid, out);
+#ifdef SHARE
+        int gate = lt_ready ? -1 : sg_enter();
+#endif
+        ID3D12PipelineState *late = lt_ready && k.whole && !ks_full ? lt_make(d, q, l, k.same, root) : NULL;
+        if (!late && lt_ready) InterlockedIncrement(k.whole ? &lt_no : &lt_compute);
+        if (late) { r = ID3D12PipelineState_QueryInterface(late, iid, out); ID3D12PipelineState_Release(late); }
+        else r = q ? ks_make(d, q, iid, out) : ks_make2((ID3D12Device2 *)d, l, iid, out);
+#ifdef SHARE
+        sg_leave(gate);
+#endif
         if (r == S_OK && *out && !ks_full && SUCCEEDED(((IUnknown *)*out)->lpVtbl->QueryInterface((IUnknown *)*out, &IID_ID3D12PipelineState, (void **)&p))) {
             AcquireSRWLockExclusive(&ks_lock);
             if (!ks_find(k, &slot) && ks_n < KS_MOST) { ID3D12RootSignature_AddRef(root); ks_tab[slot].k = k; ks_tab[slot].p = p; p = NULL; ks_n++; }   /* the root signature stays too: its address is part of the sum */
@@ -94,6 +107,9 @@ static HRESULT STDMETHODCALLTYPE ks_my_heap(ID3D12Device *d, const D3D12_HEAP_DE
     double t = p_now(); HRESULT r = ks_heap(d, q, iid, out); if (q && q->SizeInBytes >= 400ull << 20) say("big heap: %llu MB, answer %08lx, %.1f ms", (unsigned long long)(q->SizeInBytes >> 20), (unsigned long)r, p_now() - t); return r; }
 static DWORD WINAPI ks_tell(void *x) { (void)x; LONG a = 0, g = 0, u = 0; for (;;) { Sleep(1000); if (ks_asked - a < 200 || GetTickCount64() - (ULONG64)ks_last < 1500) continue;
     say("shader sets: %ld asked for, %ld of them kept from before, %.1f s of work; %ld kept, %ld left alone%s", (long)(ks_asked - a), (long)(ks_again - g), (ks_us - u) / 1e6, (long)ks_n, (long)ks_odd, ks_full ? ", no more room" : ""); a = ks_asked; g = ks_again; u = ks_us; } return 0; }
+#ifdef SHARE
+#include "setused.h"
+#endif
 static void ks_hook(IUnknown *q) {                                  /* the game's own device, from the queue it draws with */
     ID3D12CommandQueue *c = NULL; ID3D12Device *d = NULL; if (!ks_on || ks_make || !q || FAILED(q->lpVtbl->QueryInterface(q, &IID_ID3D12CommandQueue, (void **)&c))) return;
     if (SUCCEEDED(ID3D12CommandQueue_GetDevice(c, &IID_ID3D12Device, (void **)&d)) && d && (ks_tab = VirtualAlloc(NULL, KS_SLOTS * sizeof *ks_tab, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE))) {
@@ -105,6 +121,10 @@ static void ks_hook(IUnknown *q) {                                  /* the game'
             v = *(void ***)d2; if (own && v == own) { ks_make2 = (void *)own[at2]; own[at2] = (void *)ks_my2; } else if (!own) p_slot(v, at2, ks_my2, (void **)&ks_make2);
             ID3D12Device2_Release(d2); }
         v = *(void ***)d; at = offsetof(ID3D12DeviceVtbl, CreateHeap) / sizeof(void *); if (own) { ks_heap = (void *)own[at]; own[at] = (void *)ks_my_heap; } else p_slot(v, at, ks_my_heap, (void **)&ks_heap);
+#ifdef SHARE
+        if (ks_make && !lt_on) su_hook(d);
+#endif
+        if (ks_make) lt_hook(d, c);
         say("shader sets kept between maps: %d, as lists too: %d", ks_make != NULL, ks_make2 != NULL); if (ks_make) { HANDLE t = CreateThread(NULL, 0, ks_tell, NULL, 0, NULL); if (t) CloseHandle(t); }
     }
     if (d) ID3D12Device_Release(d);

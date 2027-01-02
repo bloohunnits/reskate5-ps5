@@ -90,6 +90,7 @@ static int replace_import(HMODULE mod, const char *name, void *with) {
     }
     return done;
 }
+#include "sha.h"
 
 
 /* ReSkate checks the game's memory with ReadProcessMemory on its own process, many times a frame. Under Wine each call
@@ -121,9 +122,15 @@ static int number_from(const wchar_t *name);
 #ifdef READSTATS
 static volatile LONG64 rs_calls, rs_ticks, rs_bytes, rs_slow;
 #endif
+#include "sysmem.h"
+static volatile LONG sys_refused;
 static int fast_reads;
 static BOOL WINAPI read_memory_now(HANDLE p, LPCVOID from, LPVOID to, SIZE_T n, SIZE_T *got) {
     if (fast_reads && p == GetCurrentProcess() && n && to && readable(from, n) && guarded_copy(to, from, n)) { if (got) *got = n; return TRUE; }
+    if (p == GetCurrentProcess() && n && system_memory(from, n) && !readable(from, n)) {
+        if (InterlockedIncrement(&sys_refused) <= 8) say("kept away from the console's own memory: %p, %u bytes", from, (unsigned)n);
+        if (got) *got = 0;
+        SetLastError(ERROR_PARTIAL_COPY); return FALSE; }
 #ifdef READSTATS
     InterlockedIncrement64(&rs_slow);
 #endif
@@ -162,6 +169,9 @@ static DWORD WINAPI read_stats(void *x) { (void)x; LARGE_INTEGER f; QueryPerform
 #include "runagain.h"
 #include "links.h"
 #include "tryagain.h"
+#ifdef SHARE
+#include "share.h"
+#endif
 #ifdef LOADPROF
 #include "loadprof.h"
 #endif
@@ -187,6 +197,12 @@ static void read_settings(const wchar_t *dir) {
         set_default(name, value); count++;
     }
     say("reskate-loader.txt: %d settings", count);
+    /* ReSkate's window follows the app's Resolution (1080p, 1440p, 4K), so that is the one place to change it. RESKATE_LOADER_SCREEN_SIZE=0: the two RESKATE_WINDOW lines above. */
+    { wchar_t v[8] = L"", t[12]; DEVMODEW now; memset(&now, 0, sizeof now); now.dmSize = sizeof now; GetEnvironmentVariableW(L"RESKATE_LOADER_SCREEN_SIZE", v, 8);
+      int ww = number_from(L"RESKATE_WINDOW_WIDTH"), wh = number_from(L"RESKATE_WINDOW_HEIGHT"), ours = (ww < 0 && wh < 0) || (ww == 2560 && wh == 1440);   /* any other size is someone's own */
+      if (v[0] != L'0' && ours && EnumDisplaySettingsW(NULL, ENUM_CURRENT_SETTINGS, &now) && now.dmPelsWidth >= 1280 && now.dmPelsHeight >= 720) {
+          _snwprintf(t, 12, L"%lu", now.dmPelsWidth); SetEnvironmentVariableW(L"RESKATE_WINDOW_WIDTH", t); _snwprintf(t, 12, L"%lu", now.dmPelsHeight); SetEnvironmentVariableW(L"RESKATE_WINDOW_HEIGHT", t);
+          say("window follows the screen: %lux%lu", now.dmPelsWidth, now.dmPelsHeight); } }
 }
 
 
@@ -314,6 +330,7 @@ __attribute__((used)) void at_entry(void) {
     q_say("main sleep hook %d", replace_import(mod, "SetWaitableTimer", q_main_timer));
     q_say("pad read hook %d", replace_import(mod, "GetProcAddress", q_gpa));
 #endif
+    if (number_from(L"RESKATE_LOADER_FAST_SHA") != 0) { int q = sh2_start(mod); say("file fingerprints by the processor: %s", q > 0 ? "on" : q ? "NOT this ReSkate version, left alone" : "not on this processor, left alone"); }
     say("fast memory reads %s: %d", fast_reads ? "on" : "off", replace_import(mod, "ReadProcessMemory", read_memory));
 #ifdef READSTATS
     CloseHandle(CreateThread(NULL, 0, read_stats, NULL, 0, NULL));
@@ -328,13 +345,16 @@ __attribute__((used)) void at_entry(void) {
 #ifndef QLOG
     if (number_from(L"RESKATE_LOADER_MAP_ROOM") != 0) say("more room for big maps: %d", mr_start(mod));
     if (number_from(L"RESKATE_LOADER_LATE_NOTICE") != 0) say("\"not loading\" message after 180 s, not 30: %d", late_notice_set(mod));
-    ks_on = number_from(L"RESKATE_LOADER_KEEP_SETS") != 0;
+    ks_on = number_from(L"RESKATE_LOADER_KEEP_SETS") != 0; lt_on = number_from(L"RESKATE_LOADER_LATE_SETS") != 0; lt_listed = number_from(L"RESKATE_LOADER_LATE_LIST") != 0; { int b = number_from(L"RESKATE_LOADER_LATE_BACK"); if (b >= 0) lt_back = b; } { int w = number_from(L"RESKATE_LOADER_LATE_HOLD_S"); if (w >= 0 && w <= 600) lt_hold = (ULONG64)w * 1000; } _snwprintf(lt_file, 4300, L"%ls\\logs\\sets.bin", dir);
     { wchar_t logs[4200]; _snwprintf(logs, 4200, L"%ls\\logs", dir); p_first = number_from(L"RESKATE_LOADER_COVER_FIRST") != 0;
       if (number_from(L"RESKATE_LOADER_COVER") != 0) say("start picture: %d", cv_start(mod, logs)); }
 #endif
     if (!init) stop("ReSkate.dll has no start function.");
     say("ReSkate.dll at %p, starting it", (void *)mod);
     if (!init()) stop(why && *why ? why : "ReSkate did not start.");
+#ifdef SHARE
+    { wchar_t sp[4300]; _snwprintf(sp, 4300, L"%ls\\logs\\share.txt", dir); sa_start(sp, number_from(L"RESKATE_LOADER_SHARE")); say("processor shares: on"); sg_start(number_from(L"RESKATE_LOADER_SET_GATE")); }
+#endif
 #ifdef LOADPROF
     { wchar_t lp[4300]; _snwprintf(lp, 4300, L"%ls\\logs", dir); lp_start(lp); }
 #endif

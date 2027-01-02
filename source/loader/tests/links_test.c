@@ -11,7 +11,7 @@ static int replace_import(HMODULE mod, const char *name, void *with) {
         for (; n->u1.AddressOfData; n++, f++) { if (IMAGE_SNAP_BY_ORDINAL64(n->u1.Ordinal) || strcmp((char *)((IMAGE_IMPORT_BY_NAME *)(b + n->u1.AddressOfData))->Name, name)) continue;
             DWORD o; VirtualProtect(&f->u1.Function, 8, PAGE_READWRITE, &o); f->u1.Function = (ULONGLONG)(ULONG_PTR)with; VirtualProtect(&f->u1.Function, 8, o, &o); done++; } }
     return done; }
-#include "../links.h"
+#include "../../links.h"
 static int bad;
 #define T(x) do { int k_ = !!(x); bad += !k_; printf("%s %s\n", k_ ? "ok  " : "FAIL", #x); } while (0)
 static int put(const WCHAR *p, const char *t, DWORD how) { DWORD w; HANDLE h = CreateFileW(p, how == OPEN_ALWAYS ? FILE_APPEND_DATA : GENERIC_WRITE, 0, NULL, how, 0, NULL); if (h == INVALID_HANDLE_VALUE) return 0; WriteFile(h, t, (DWORD)strlen(t), &w, NULL); CloseHandle(h); return 1; }

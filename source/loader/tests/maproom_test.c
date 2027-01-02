@@ -8,7 +8,7 @@ static void say(const char *f, ...) { (void)f; }
 static void p_slot(void **v, int i, void *with, void **old) { (void)v; (void)i; (void)with; (void)old; }
 static BOOL mem(MEMORYSTATUSEX *m) { m->ullAvailPhys = 6322ull << 20; return TRUE; }   /* the PS5's number, not this Mac's */
 #define GlobalMemoryStatusEx mem
-#include "../maproom.h"
+#include "../../maproom.h"
 #define K(mb) ((UINT64)(mb) << 10)
 static int bad;
 /* ReSkate's sum (client_tick.cpp free_kb, custom_pool_kb), from the use told */

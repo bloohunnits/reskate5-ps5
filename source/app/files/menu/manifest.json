@@ -1,0 +1,8 @@
+{
+    "name": "ReSkate5_Screen",
+    "author": "ReSkate 5",
+    "version_number": "1.0.0",
+    "website_url": "https://github.com/bloohunnits/reskate5-ps5",
+    "description": "Picks ReSkate 5's output resolution on the PS5: 1080p, 1440p or 4K. Used from the next start.",
+    "dependencies": []
+}
