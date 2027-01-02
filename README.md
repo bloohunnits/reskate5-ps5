@@ -14,7 +14,7 @@ This is not a recompilation. skate. is a closed Windows program, so it runs thro
 
 > **Use the newest version.** 0.5.0 adds the resolution choice to the menu, fixes a crash while loading, starts quicker and is smaller. Version 0.1.0 needed the game added through PC5 first, and stopped with "It isn't in PC5 any more" without it.
 
-> Everything below was measured on **one PS5, firmware 14.42, ReSkate 20261215**, from 31 December 2026 to 2 January 2027. Nobody else has run it yet. Read "Not tested" before you rely on it.
+> Everything below was measured on **one PS5, firmware 14.42, ReSkate 20261215**, from 31 December 2026 to 2 January 2027. Other players have installed it, but their results are not in this table. Read "Not tested" before you rely on it.
 
 ## What works
 
@@ -28,6 +28,7 @@ This is not a recompilation. skate. is a closed Windows program, so it runs thro
 | Updating the app itself to 0.3.0 | Settings, mod list and game data unchanged, city at 59.9 FPS with a large mod set | One start, standing still |
 | Resolution | True 2560x1440, shown on a 4K TV | The app's own log of the picture size |
 | 4K output, FSR Balanced (0.5.0 work) | About 60 FPS, mostly 59.9. The game draws smaller and FSR enlarges it. The first 20 seconds in the city were about 56, and there was one freeze of a third of a second | One session of 30 minutes, skating, stock city with mods |
+| Resolution page in the menu (0.5.0) | Approved, then 4K to 1440p and back to 4K. Each pick was used at the next start | Two picks and two restarts on the PS5, with 33 mods; the app's own log of the picture size |
 | 4K output, FSR Quality | 58.7 to 59.3 FPS, so Balanced is the one to use | One short run |
 | Speed, stock city, no mods | 59.9 FPS | 15 minutes of skating |
 | Speed, 12 mods | 59.87 to 59.92 FPS, 0 to 5 repeated pictures a minute | 20 minutes, skating |
@@ -60,7 +61,7 @@ This is not a recompilation. skate. is a closed Windows program, so it runs thro
 
 ## Not tested
 
-- **The resolution page on a PS5.** The page was tested on a computer in ReSkate's own plugin engine, and so was the change at the next start. Nobody has looked at it in the running game yet. The 1440p and 4K sizes themselves were played on the PS5; 1080p was not.
+- **1080p on a PS5.** The menu offers it, but only 1440p and 4K have been played there.
 - **0.5.0 for a brand-new player on a PS5.** That was done with 0.4.0. 0.5.0's first start passed the same checks on a computer only. If it gives you trouble, [0.4.0](https://github.com/bloohunnits/reskate5-ps5/releases/tag/v0.4.0) is still there.
 - **A second console.** A separate test app with its own empty folder stood in for a PS5 that never had PC5. Everything ran on one PS5.
 - **A complete upload of the whole game followed by a first start.** See the table above for what was run.
